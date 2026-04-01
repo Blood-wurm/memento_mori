@@ -41,7 +41,7 @@ SNAP_THRESHOLD = 20       # px — distance from screen edge to trigger snap-to-
 # Background image
 # Set BG_IMAGE_PATH to your image file path to enable it, e.g.:
 #   BG_IMAGE_PATH = r"C:\Users\Jake\skull.png"
-BG_IMAGE_PATH  = r"/home/blood_wurm/Documents/memento_mori/memento_mori.png"    # None = no image
+BG_IMAGE_PATH  = r"C:\Users\jaked\memento_mori.png"    # None = no image
 BG_IMAGE_ALPHA = 0.18     # image opacity (0.0 = invisible, 1.0 = full)
 BG_IMAGE_SCALE = 1.0      # image width as a fraction of the window width
 
@@ -606,8 +606,8 @@ class MementoMori(tk.Tk):
         # Header
         self._tid_header = c.create_text(
             0, 0,
-            text=tracked("REMEMBER YOU MUST DIE."),
-            font=(serif, 12),
+            text=tracked("REMEMBER. YOU MUST DIE."),
+            font=(serif, 15),
             fill=FG_PRIMARY,
             anchor="n",
         )
@@ -638,7 +638,7 @@ class MementoMori(tk.Tk):
         self._tid_qtitle = c.create_text(
             0, 0,
             text=tracked(q_title.upper()) if q_title else "",
-            font=(serif, 9),
+            font=(serif, 10),
             fill=FG_ACCENT,
             anchor="n",
             state="normal" if q_title else "hidden",
@@ -647,7 +647,7 @@ class MementoMori(tk.Tk):
         self._tid_quote = c.create_text(
             0, 0,
             text=q_text,
-            font=(serif, 11, "italic"),
+            font=(serif, 12, "italic"),
             fill=FG_QUOTE,
             anchor="n",
             justify="center",
@@ -658,7 +658,7 @@ class MementoMori(tk.Tk):
         self._tid_author = c.create_text(
             0, 0,
             text=f"— {q_author}",
-            font=(serif, 10),
+            font=(serif, 11),
             fill=FG_MUTED,
             anchor="n",
         )
@@ -670,7 +670,7 @@ class MementoMori(tk.Tk):
         self._tid_reflection = c.create_text(
             0, 0,
             text=q_reflection,
-            font=(serif, 10, "italic"),
+            font=(serif, 11, "italic"),
             fill=FG_QUOTE,
             anchor="n",
             justify="center",
@@ -681,7 +681,7 @@ class MementoMori(tk.Tk):
         self._tid_footer = c.create_text(
             0, 0,
             text=tracked("MEMENTO MORI"),
-            font=(serif, 8),
+            font=(serif, 10),
             fill=FG_ACCENT,
             anchor="s",
         )
