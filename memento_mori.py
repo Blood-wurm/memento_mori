@@ -15,15 +15,23 @@ import tkinter as tk
 from tkinter import font as tkfont
 import json
 import os
+import sys
 import random
 import platform
 from datetime import datetime, date, timedelta
+from types import SimpleNamespace
 
 try:
     from PIL import Image, ImageTk
     PIL_AVAILABLE = True
 except ImportError:
     PIL_AVAILABLE = False
+
+try:
+    from screeninfo import get_monitors
+    SCREENINFO_AVAILABLE = True
+except ImportError:
+    SCREENINFO_AVAILABLE = False
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -38,10 +46,33 @@ MIN_HEIGHT     = 300      # px — minimum resize height
 RESIZE_BORDER  = 8        # px — edge thickness that triggers resize cursor
 SNAP_THRESHOLD = 20       # px — distance from screen edge to trigger snap-to-edge
 
+# ── Path helpers — work both from source and from a PyInstaller exe ──
+
+def _resource_path(name: str) -> str:
+    """Path to a read-only bundled resource (image, etc.)."""
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, name)
+
+
+def _data_dir() -> str:
+    """Directory for user-writable files (config, quotes).
+    Source run: alongside this script.  Frozen exe: %APPDATA%\\MementoMori
+    (or ~/.config/MementoMori on Linux)."""
+    if getattr(sys, "frozen", False):
+        if platform.system() == "Windows":
+            base = os.environ.get("APPDATA", os.path.expanduser("~"))
+        else:
+            base = os.path.join(os.path.expanduser("~"), ".config")
+        path = os.path.join(base, "MementoMori")
+        os.makedirs(path, exist_ok=True)
+        return path
+    return os.path.dirname(os.path.abspath(__file__))
+
+
 # Background image
-# Set BG_IMAGE_PATH to your image file path to enable it, e.g.:
-#   BG_IMAGE_PATH = r"C:\Users\Jake\skull.png"
-BG_IMAGE_PATH  = r"C:\Users\jaked\memento_mori.png"    # None = no image
+# Looks for memento_mori.png next to the script (or bundled in the exe).
+# Set to None to disable, or to an absolute path to use a different image.
+BG_IMAGE_PATH  = _resource_path("memento_mori.png")
 BG_IMAGE_ALPHA = 0.18     # image opacity (0.0 = invisible, 1.0 = full)
 BG_IMAGE_SCALE = 1.0      # image width as a fraction of the window width
 
@@ -65,269 +96,86 @@ FONT_FALLBACK = "Georgia"
 PAD_X = 28   # horizontal inset of the main content frame
 PAD_Y = 20   # vertical  inset of the main content frame
 
-# Persistence — JSON files saved alongside this script
-QUOTES_FILE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "quotes.json",
-)
-CONFIG_FILE = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "memento_config.json",
-)
+# Persistence — JSON files in the data directory (see _data_dir above)
+QUOTES_FILE = os.path.join(_data_dir(), "quotes.json")
+CONFIG_FILE = os.path.join(_data_dir(), "memento_config.json")
 
 
 # ═══════════════════════════════════════════════════════════════════
-#  QUOTES — 50 curated public-domain Stoic passages
-#  Format: (body_text, author)
+#  MONITOR GEOMETRY — multi-monitor aware positioning
 # ═══════════════════════════════════════════════════════════════════
 
-QUOTES = [
-    # ── Marcus Aurelius — Meditations (items 0–19) ──────────────────
-    (
-        "You have power over your mind, not outside events.\n"
-        "Realize this, and you will find strength.",
-        "Marcus Aurelius",
-    ),
-    (
-        "The impediment to action advances action.\n"
-        "What stands in the way becomes the way.",
-        "Marcus Aurelius",
-    ),
-    (
-        "Dwell on the beauty of life. Watch the stars,\n"
-        "and see yourself running with them.",
-        "Marcus Aurelius",
-    ),
-    (
-        "If it is not right, do not do it;\n"
-        "if it is not true, do not say it.",
-        "Marcus Aurelius",
-    ),
-    (
-        "Very little is needed to make a happy life;\n"
-        "it is all within yourself, in your way of thinking.",
-        "Marcus Aurelius",
-    ),
-    (
-        "Waste no more time arguing about what a good man should be.\n"
-        "Be one.",
-        "Marcus Aurelius",
-    ),
-    (
-        "The first rule is to keep an untroubled spirit.\n"
-        "The second is to look things in the face and know them for what they are.",
-        "Marcus Aurelius",
-    ),
-    (
-        "You could leave life right now.\n"
-        "Let that determine what you do and say and think.",
-        "Marcus Aurelius",
-    ),
-    (
-        "Accept the things to which fate binds you,\n"
-        "and love the people with whom fate brings you together.",
-        "Marcus Aurelius",
-    ),
-    (
-        "Perfection of character: to live each day as if it were your last,\n"
-        "without frenzy, without apathy, without pretense.",
-        "Marcus Aurelius",
-    ),
-    (
-        "It never ceases to amaze me: we all love ourselves\n"
-        "more than other people, yet care more about their opinion than our own.",
-        "Marcus Aurelius",
-    ),
-    (
-        "Receive without pride, relinquish without struggle.",
-        "Marcus Aurelius",
-    ),
-    (
-        "Think of yourself as dead. You have lived your life.\n"
-        "Now take what's left and live it properly.",
-        "Marcus Aurelius",
-    ),
-    (
-        "The object of life is not to be on the side of the majority,\n"
-        "but to escape finding oneself in the ranks of the insane.",
-        "Marcus Aurelius",
-    ),
-    (
-        "How much more grievous are the consequences of anger\n"
-        "than the causes of it.",
-        "Marcus Aurelius",
-    ),
-    (
-        "The best revenge is to be unlike him who performed the injury.",
-        "Marcus Aurelius",
-    ),
-    (
-        "If someone is able to show me that what I think or do is not right,\n"
-        "I will happily change.",
-        "Marcus Aurelius",
-    ),
-    (
-        "Never esteem anything as of advantage to you that will make\n"
-        "you break your word or lose your self-respect.",
-        "Marcus Aurelius",
-    ),
-    (
-        "Not 'This is misfortune,'\n"
-        "but 'To bear this worthily is good fortune.'",
-        "Marcus Aurelius",
-    ),
-    (
-        "Confine yourself to the present.",
-        "Marcus Aurelius",
-    ),
-    # ── Seneca — Letters & On the Shortness of Life (items 20–34) ───
-    (
-        "It is not that we have so little time,\n"
-        "but that we lose so much.",
-        "Seneca",
-    ),
-    (
-        "Luck is what happens when preparation meets opportunity.",
-        "Seneca",
-    ),
-    (
-        "He suffers more than necessary,\n"
-        "who suffers before it is necessary.",
-        "Seneca",
-    ),
-    (
-        "Omnia aliena sunt, tempus tantum nostrum est.\n"
-        "All things are alien; time alone is ours.",
-        "Seneca",
-    ),
-    (
-        "While we are postponing, life speeds by.",
-        "Seneca",
-    ),
-    (
-        "No man is free who is not master of himself.",
-        "Seneca",
-    ),
-    (
-        "Nusquam est qui ubique est.\n"
-        "He who is everywhere is nowhere.",
-        "Seneca",
-    ),
-    (
-        "Do not ask for what you will wish you had not got.",
-        "Seneca",
-    ),
-    (
-        "We suffer more in imagination than in reality.",
-        "Seneca",
-    ),
-    (
-        "Dum differtur vita transcurrit.\n"
-        "While we delay, life passes.",
-        "Seneca",
-    ),
-    (
-        "It is not the man who has too little,\n"
-        "but the man who craves more, that is poor.",
-        "Seneca",
-    ),
-    (
-        "True happiness is to enjoy the present,\n"
-        "without anxious dependence upon the future.",
-        "Seneca",
-    ),
-    (
-        "Recede in te ipse quantum potes.\n"
-        "Retreat within yourself as much as you can.",
-        "Seneca",
-    ),
-    (
-        "He who is brave is free.",
-        "Seneca",
-    ),
-    (
-        "Whatever can happen at any time\n"
-        "can happen today.",
-        "Seneca",
-    ),
-    # ── Epictetus — Enchiridion & Discourses (items 35–49) ───────────
-    (
-        "Make the best use of what is in your power,\n"
-        "and take the rest as it happens.",
-        "Epictetus",
-    ),
-    (
-        "He is a wise man who does not grieve for the things which he has not,\n"
-        "but rejoices for those which he has.",
-        "Epictetus",
-    ),
-    (
-        "First say to yourself what you would be;\n"
-        "then do what you have to do.",
-        "Epictetus",
-    ),
-    (
-        "Seek not that the things which happen should happen as you wish;\n"
-        "but wish the things which happen to be as they are.",
-        "Epictetus",
-    ),
-    (
-        "The world turns aside to let any man pass\n"
-        "who knows where he is going.",
-        "Epictetus",
-    ),
-    (
-        "You become what you give your attention to.",
-        "Epictetus",
-    ),
-    (
-        "Wealth consists not in having great possessions,\n"
-        "but in having few wants.",
-        "Epictetus",
-    ),
-    (
-        "Men are disturbed not by the things which happen,\n"
-        "but by the opinions about the things.",
-        "Epictetus",
-    ),
-    (
-        "Never say about anything, I have lost it;\n"
-        "but, I have returned it.",
-        "Epictetus",
-    ),
-    (
-        "Control thy passions lest they take vengeance on thee.",
-        "Epictetus",
-    ),
-    (
-        "If you want to improve, be content\n"
-        "to be thought foolish and stupid.",
-        "Epictetus",
-    ),
-    (
-        "Freedom is the only worthy goal in life.\n"
-        "It is won by disregarding things that lie beyond our control.",
-        "Epictetus",
-    ),
-    (
-        "It's not what happens to you,\n"
-        "but how you react to it that matters.",
-        "Epictetus",
-    ),
-    (
-        "Practise yourself, for heaven's sake, in little things;\n"
-        "and thence proceed to greater.",
-        "Epictetus",
-    ),
-    (
-        "On the occasion of every accident that befalls you,\n"
-        "remember to turn to yourself and inquire what power you have\n"
-        "for turning it to use.",
-        "Epictetus",
-    ),
-]
+MIN_VISIBLE = 80   # px of the window that must remain visible on a monitor
 
-assert len(QUOTES) == 50, f"Expected 50 quotes, got {len(QUOTES)}"
+
+def _get_monitors(root=None) -> list:
+    """All monitors via screeninfo; falls back to Tk's primary screen."""
+    if SCREENINFO_AVAILABLE:
+        try:
+            mons = get_monitors()
+            if mons:
+                return mons
+        except Exception:
+            pass
+    if root is not None:
+        return [SimpleNamespace(
+            x=0, y=0,
+            width=root.winfo_screenwidth(),
+            height=root.winfo_screenheight(),
+            is_primary=True,
+        )]
+    return [SimpleNamespace(x=0, y=0, width=1920, height=1080, is_primary=True)]
+
+
+def _primary_monitor(mons: list):
+    for m in mons:
+        if getattr(m, "is_primary", False):
+            return m
+    return mons[0]
+
+
+def _monitor_containing(x: int, y: int, w: int, h: int, mons: list):
+    """The monitor with the greatest overlap with the rect, or None."""
+    best, best_area = None, 0
+    for m in mons:
+        ox = max(0, min(x + w, m.x + m.width)  - max(x, m.x))
+        oy = max(0, min(y + h, m.y + m.height) - max(y, m.y))
+        if ox * oy > best_area:
+            best, best_area = m, ox * oy
+    return best
+
+
+def _rect_fits_in_monitor(x: int, y: int, w: int, h: int, mons: list) -> bool:
+    """True if at least MIN_VISIBLE px of the rect lies on some monitor."""
+    for m in mons:
+        ox = min(x + w, m.x + m.width)  - max(x, m.x)
+        oy = min(y + h, m.y + m.height) - max(y, m.y)
+        if ox >= min(MIN_VISIBLE, w) and oy >= min(MIN_VISIBLE, h):
+            return True
+    return False
+
+
+def _validate_or_fallback(x, y, w: int, h: int, mons: list) -> tuple:
+    """Return (x, y) if the saved position is usable, otherwise the
+    top-right corner of the primary monitor."""
+    if x is not None and y is not None and _rect_fits_in_monitor(x, y, w, h, mons):
+        return x, y
+    p = _primary_monitor(mons)
+    return p.x + p.width - w - 16, p.y + 16
+
+
+# ═══════════════════════════════════════════════════════════════════
+#  QUOTES — loaded from quotes.json (user copy, then bundled copy)
+# ═══════════════════════════════════════════════════════════════════
+
+# Last-resort quote if no quotes.json can be read at all
+FALLBACK_QUOTE = (
+    "",
+    "You could leave life right now.\n"
+    "Let that determine what you do and say and think.",
+    "Marcus Aurelius",
+    "",
+)
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -343,6 +191,7 @@ def load_config() -> dict:
         "window_h":       DEFAULT_HEIGHT,
         "death_date":     None,   # ISO-8601 date string
         "death_date_day": None,   # ISO-8601 date — day the death_date was generated
+        "height_manual":  False,  # True once the user resizes height by hand
     }
     if os.path.exists(CONFIG_FILE):
         try:
@@ -397,24 +246,41 @@ def get_or_generate_death_date(cfg: dict) -> date:
     return death
 
 
-def _generate_quotes_file() -> None:
+def _seed_quotes_file() -> None:
     """
-    Write a starter quotes.json with all 365 days pre-filled by cycling
-    through the built-in QUOTES list.  Only called when the file is missing.
-    Each entry includes an empty "reflection" field ready for you to fill in.
+    Ensure quotes.json exists in the data directory.  On first run of the
+    packaged exe, copies the curated quotes.json bundled inside it.
+    No-op when running from source (the data dir IS the source dir).
     """
-    data = {}
-    base = date(2000, 1, 1)   # leap year so Feb 29 is included → 366 entries
-    for i in range(366):
-        d   = base + timedelta(days=i)
-        key = d.strftime("%m-%d")
-        text, author = QUOTES[i % len(QUOTES)]
-        data[key] = {"title": "", "text": text, "author": author, "reflection": ""}
+    if os.path.exists(QUOTES_FILE):
+        return
+    bundled = _resource_path("quotes.json")
+    if bundled == QUOTES_FILE or not os.path.exists(bundled):
+        return
     try:
-        with open(QUOTES_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2, ensure_ascii=False)
-    except OSError:
-        pass
+        import shutil
+        shutil.copyfile(bundled, QUOTES_FILE)
+        print(f"[memento] Seeded quotes file: {QUOTES_FILE}")
+    except OSError as e:
+        print(f"[memento] Could not seed quotes file: {e}")
+
+
+def _read_quote_for_today(path: str):
+    """Return today's (title, text, author, reflection) from a quotes
+    JSON file, or None if the file/key is unusable."""
+    key = date.today().strftime("%m-%d")
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        entry = data[key]
+        return (
+            entry.get("title",      ""),
+            entry["text"],
+            entry["author"],
+            entry.get("reflection", ""),
+        )
+    except (OSError, json.JSONDecodeError, KeyError, TypeError):
+        return None
 
 
 def daily_quote() -> tuple[str, str, str, str]:
@@ -422,34 +288,23 @@ def daily_quote() -> tuple[str, str, str, str]:
     Return (title, text, author, reflection) for today.
 
     Lookup order:
-      1. quotes.json keyed by "MM-DD"  — edit this file to customise any day
-      2. Built-in QUOTES list cycling by day-of-year  — fallback if key missing
-
-    quotes.json is auto-generated on first run so you have a complete
-    template to edit from day one.  "title" and "reflection" are optional —
-    leave them as "" to hide them.
+      1. The user's quotes.json in the data directory  — edit this freely
+      2. The bundled quotes.json inside the exe        — pristine copy
+      3. FALLBACK_QUOTE                                — last resort
     """
-    if not os.path.exists(QUOTES_FILE):
-        _generate_quotes_file()
+    _seed_quotes_file()
 
-    key = date.today().strftime("%m-%d")
-    try:
-        with open(QUOTES_FILE, encoding="utf-8") as f:
-            data = json.load(f)
-        if key in data:
-            entry = data[key]
-            return (
-                entry.get("title",      ""),
-                entry["text"],
-                entry["author"],
-                entry.get("reflection", ""),
-            )
-    except (OSError, json.JSONDecodeError, KeyError):
-        pass
+    result = _read_quote_for_today(QUOTES_FILE)
+    if result:
+        return result
 
-    # Fallback — hardcoded list (no title or reflection)
-    idx = date.today().timetuple().tm_yday % len(QUOTES)
-    return ("", *QUOTES[idx], "")
+    bundled = _resource_path("quotes.json")
+    if bundled != QUOTES_FILE:
+        result = _read_quote_for_today(bundled)
+        if result:
+            return result
+
+    return FALLBACK_QUOTE
 
 
 def format_duration(td: timedelta) -> tuple[int, int, int, int]:
@@ -498,6 +353,7 @@ class MementoMori(tk.Tk):
         self._build_canvas()
         self._create_canvas_items()
         self._bind_drag_resize()
+        self._build_menu()
         self._schedule_midnight()
 
         # Defer first layout and tick until the window is actually drawn
@@ -549,16 +405,34 @@ class MementoMori(tk.Tk):
         self.configure(bg=BG_COLOR)
         self.title("Memento Mori")
 
-        w  = self.cfg["window_w"]
-        h  = self.cfg["window_h"]
-        sw = self.winfo_screenwidth()
-        sh = self.winfo_screenheight()
-        x  = self.cfg["window_x"] if self.cfg["window_x"] is not None else (sw - w) // 2
-        y  = self.cfg["window_y"] if self.cfg["window_y"] is not None else (sh - h) // 2
+        w = self.cfg["window_w"]
+        h = self.cfg["window_h"]
+
+        # Validate the saved position against actual monitor geometry;
+        # fall back to the top-right of the primary monitor if invalid.
+        mons = _get_monitors(self)
+        x, y = _validate_or_fallback(
+            self.cfg["window_x"], self.cfg["window_y"], w, h, mons
+        )
 
         self.geometry(f"{w}x{h}+{x}+{y}")
         self.minsize(MIN_WIDTH, MIN_HEIGHT)
+        self._set_app_icon()
         self._restore_taskbar_presence()
+
+    def _set_app_icon(self) -> None:
+        """Apply the app icon to the window / taskbar button."""
+        try:
+            ico = _resource_path("memento_mori.ico")
+            if platform.system() == "Windows" and os.path.exists(ico):
+                self.iconbitmap(ico)
+                return
+            png = _resource_path("memento_mori.png")
+            if os.path.exists(png):
+                self._icon_photo = tk.PhotoImage(file=png)  # keep a reference
+                self.iconphoto(True, self._icon_photo)
+        except Exception:
+            pass
 
     def _restore_taskbar_presence(self) -> None:
         """Restore the taskbar button removed by overrideredirect (Windows only)."""
@@ -791,6 +665,12 @@ class MementoMori(tk.Tk):
         footer_h    = (footer_bbox[3] - footer_bbox[1] + PAD_Y * 2) if footer_bbox else 30
         needed_h    = max(MIN_HEIGHT, content_bottom + footer_h)
         current_h   = self.winfo_height()
+
+        # If the user set the height manually, only grow to prevent clipping —
+        # never shrink their chosen height. (Reset via right-click menu.)
+        if self.cfg.get("height_manual") and needed_h <= current_h:
+            return
+
         if abs(needed_h - current_h) > 3:
             self._fitting = True
             x, w = self.winfo_x(), self.winfo_width()
@@ -814,11 +694,14 @@ class MementoMori(tk.Tk):
 
         c = self.canvas
 
-        # Swap header text and colour depending on living / borrowed-time mode
-        if past:
-            c.itemconfig(self._tid_header, text=tracked("BORROWED TIME."), fill=FG_ACCENT)
-        else:
-            c.itemconfig(self._tid_header, text=tracked("REMEMBER YOU MUST DIE."), fill=FG_PRIMARY)
+        # Swap header text/colour only when crossing between living and
+        # borrowed-time modes — not on every tick
+        if past != getattr(self, "_last_past", None):
+            self._last_past = past
+            if past:
+                c.itemconfig(self._tid_header, text=tracked("BORROWED TIME."), fill=FG_ACCENT)
+            else:
+                c.itemconfig(self._tid_header, text=tracked("REMEMBER. YOU MUST DIE."), fill=FG_PRIMARY)
 
         # Update the four number cells
         d, h, m, s = format_duration(delta)
@@ -826,10 +709,14 @@ class MementoMori(tk.Tk):
         for tid, val, w in zip(self._tid_nums, (d, h, m, s), (day_width, 2, 2, 2)):
             c.itemconfig(tid, text=str(val).zfill(w))
 
-        # Death date — "MAR 24, 2043"
-        c.itemconfig(self._tid_date, text=self.death_date.strftime("%b %d, %Y").upper())
+        # Death date — "MAR 24, 2043" — update only when it changes
+        date_str = self.death_date.strftime("%b %d, %Y").upper()
+        if date_str != getattr(self, "_last_date_str", None):
+            self._last_date_str = date_str
+            c.itemconfig(self._tid_date, text=date_str)
 
-        self.after(1000, self._tick)
+        # Schedule the next tick at the next whole second to avoid drift
+        self.after(max(50, 1000 - datetime.now().microsecond // 1000), self._tick)
 
     def _schedule_midnight(self) -> None:
         now      = datetime.now()
@@ -850,6 +737,50 @@ class MementoMori(tk.Tk):
         c.itemconfig(self._tid_reflection, text=q_reflection)
         self._layout()
         self._schedule_midnight()
+
+    # ── Context menu (right-click) ─────────────────────────────────
+
+    def _build_menu(self) -> None:
+        self.menu = tk.Menu(self, tearoff=0)
+        self.menu.add_command(label="New fate",        command=self._reroll_fate)
+        self.menu.add_command(label="Open quotes file", command=self._open_quotes)
+        self.menu.add_command(label="Auto-fit height",  command=self._reset_height)
+        self.menu.add_separator()
+        self.menu.add_command(label="Quit",             command=self.destroy)
+        self.bind_all("<Button-3>", self._show_menu)
+
+    def _show_menu(self, event) -> None:
+        try:
+            self.menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            self.menu.grab_release()
+
+    def _reroll_fate(self) -> None:
+        """Generate a fresh death date immediately."""
+        self.cfg["death_date_day"] = None
+        self.death_date = get_or_generate_death_date(self.cfg)
+        save_config(self.cfg)
+
+    def _open_quotes(self) -> None:
+        """Open quotes.json in the system default editor."""
+        _seed_quotes_file()
+        if not os.path.exists(QUOTES_FILE):
+            print(f"[memento] No quotes file found at {QUOTES_FILE}")
+            return
+        try:
+            if platform.system() == "Windows":
+                os.startfile(QUOTES_FILE)
+            else:
+                import subprocess
+                subprocess.Popen(["xdg-open", QUOTES_FILE])
+        except Exception as e:
+            print(f"[memento] Could not open quotes file: {e}")
+
+    def _reset_height(self) -> None:
+        """Re-enable height auto-fit after a manual resize."""
+        self.cfg["height_manual"] = False
+        save_config(self.cfg)
+        self._layout()
 
     # ── Drag & resize ──────────────────────────────────────────────
 
@@ -890,7 +821,9 @@ class MementoMori(tk.Tk):
 
     def _on_hover(self, event) -> None:
         edge = self._edge_at(event.x_root, event.y_root)
-        self.configure(cursor=self._CURSORS.get(edge, "fleur"))
+        if edge != getattr(self, "_hover_edge", "unset"):
+            self._hover_edge = edge
+            self.configure(cursor=self._CURSORS.get(edge, "fleur"))
 
     def _on_press(self, event) -> None:
         self._press_x = event.x_root
@@ -920,20 +853,25 @@ class MementoMori(tk.Tk):
         self.geometry(f"{w}x{h}+{x}+{y}")
 
     def _on_release(self, _) -> None:
-        self._edge = None
+        edge, self._edge = self._edge, None
 
-        x  = self.winfo_x()
-        y  = self.winfo_y()
-        w  = self.winfo_width()
-        h  = self.winfo_height()
-        sw = self.winfo_screenwidth()
-        sh = self.winfo_screenheight()
+        # A vertical resize by the user means: stop auto-shrinking the height
+        if edge and ("n" in edge or "s" in edge):
+            self.cfg["height_manual"] = True
 
-        # Snap to any screen edge within SNAP_THRESHOLD pixels
-        if x < SNAP_THRESHOLD:             x = 0
-        if y < SNAP_THRESHOLD:             y = 0
-        if sw - (x + w) < SNAP_THRESHOLD:  x = sw - w
-        if sh - (y + h) < SNAP_THRESHOLD:  y = sh - h
+        x = self.winfo_x()
+        y = self.winfo_y()
+        w = self.winfo_width()
+        h = self.winfo_height()
+
+        # Snap to the edges of whichever monitor the window is mostly on
+        mons = _get_monitors(self)
+        m = _monitor_containing(x, y, w, h, mons) or _primary_monitor(mons)
+
+        if x - m.x < SNAP_THRESHOLD:                    x = m.x
+        if y - m.y < SNAP_THRESHOLD:                    y = m.y
+        if (m.x + m.width)  - (x + w) < SNAP_THRESHOLD: x = m.x + m.width  - w
+        if (m.y + m.height) - (y + h) < SNAP_THRESHOLD: y = m.y + m.height - h
 
         self.geometry(f"+{x}+{y}")
 
@@ -970,11 +908,15 @@ def _uninstall_startup() -> None:
 
 def _install_startup_windows() -> None:
     import winreg
-    # Use pythonw.exe so no console window appears on launch
-    pythonw = os.path.join(os.path.dirname(os.sys.executable), "pythonw.exe")
-    if not os.path.exists(pythonw):
-        pythonw = os.sys.executable   # fallback to python.exe if pythonw missing
-    value = f'"{pythonw}" "{SCRIPT_PATH}"'
+    if getattr(sys, "frozen", False):
+        # Packaged exe — register the exe itself
+        value = f'"{sys.executable}"'
+    else:
+        # Use pythonw.exe so no console window appears on launch
+        pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+        if not os.path.exists(pythonw):
+            pythonw = sys.executable   # fallback to python.exe if pythonw missing
+        value = f'"{pythonw}" "{SCRIPT_PATH}"'
     key = winreg.OpenKey(
         winreg.HKEY_CURRENT_USER,
         r"Software\Microsoft\Windows\CurrentVersion\Run",
@@ -982,7 +924,25 @@ def _install_startup_windows() -> None:
     )
     winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, value)
     winreg.CloseKey(key)
+    _remove_startup_shortcut()   # avoid double-launch via old .lnk method
     print(f"[memento] Startup registered (Windows registry).\n  {value}")
+
+
+def _remove_startup_shortcut() -> None:
+    """Delete the legacy Startup-folder shortcut if one exists."""
+    appdata = os.environ.get("APPDATA")
+    if not appdata:
+        return
+    lnk = os.path.join(
+        appdata, r"Microsoft\Windows\Start Menu\Programs\Startup",
+        f"{APP_NAME}.lnk",
+    )
+    try:
+        if os.path.exists(lnk):
+            os.remove(lnk)
+            print(f"[memento] Removed legacy startup shortcut: {lnk}")
+    except OSError:
+        pass
 
 
 def _uninstall_startup_windows() -> None:
@@ -998,18 +958,18 @@ def _uninstall_startup_windows() -> None:
         print("[memento] Startup entry removed (Windows registry).")
     except FileNotFoundError:
         print("[memento] No startup entry found to remove.")
+    _remove_startup_shortcut()
 
 
 def _install_startup_linux() -> None:
     autostart_dir = os.path.expanduser("~/.config/autostart")
     os.makedirs(autostart_dir, exist_ok=True)
     desktop_path = os.path.join(autostart_dir, f"{APP_NAME}.desktop")
-    python = os.sys.executable
     content = (
         "[Desktop Entry]\n"
         "Type=Application\n"
         f"Name={APP_NAME}\n"
-        f"Exec={python} {SCRIPT_PATH}\n"
+        f'Exec="{sys.executable}" "{SCRIPT_PATH}"\n'
         "Hidden=false\n"
         "NoDisplay=false\n"
         "X-GNOME-Autostart-enabled=true\n"
@@ -1032,12 +992,56 @@ def _uninstall_startup_linux() -> None:
 #  ENTRY POINT
 # ═══════════════════════════════════════════════════════════════════
 
+def _enable_windows_dpi_awareness() -> None:
+    """Make the process DPI-aware so text renders crisply on scaled
+    displays. Must be called before the Tk window is created."""
+    if platform.system() != "Windows":
+        return
+    try:
+        import ctypes
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        except Exception:
+            ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+
+def _acquire_single_instance():
+    """Return a held lock object, or None if another instance is running.
+    The returned object must stay referenced for the app's lifetime."""
+    if platform.system() == "Windows":
+        try:
+            import ctypes
+            handle = ctypes.windll.kernel32.CreateMutexW(
+                None, False, "MementoMori_SingleInstance"
+            )
+            ERROR_ALREADY_EXISTS = 183
+            if ctypes.windll.kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
+                return None
+            return handle
+        except Exception:
+            return object()   # fail open — better to run than to block
+    else:
+        import socket
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            s.bind("\0memento_mori_single_instance")   # abstract socket
+            return s
+        except OSError:
+            return None
+
+
 if __name__ == "__main__":
-    import sys
     if "--install" in sys.argv:
         _install_startup()
     elif "--uninstall" in sys.argv:
         _uninstall_startup()
     else:
+        _instance_lock = _acquire_single_instance()
+        if _instance_lock is None:
+            print("[memento] Another instance is already running — exiting.")
+            sys.exit(0)
+        _enable_windows_dpi_awareness()
         app = MementoMori()
         app.mainloop()
