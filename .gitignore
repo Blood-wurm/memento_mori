@@ -19,3 +19,11 @@ nohup.out
 
 # Per-machine runtime state (window position, current fate)
 memento_config.json
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/*/build/
+android/local.properties
+android/.idea/
+*.iml
