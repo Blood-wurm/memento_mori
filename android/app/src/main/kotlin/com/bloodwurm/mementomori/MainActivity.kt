@@ -8,7 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Divider
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -45,8 +46,14 @@ class MainActivity : ComponentActivity() {
 /** Letter-spacing by hand, as the desktop does, so headings read the same. */
 private fun tracked(s: String): String = s.toCharArray().joinToString(" ")
 
+/**
+ * Stateful wrapper: owns the clock, the stored seed and the asset lookup.
+ *
+ * Rendering lives in [TodayContent] so it can be previewed in the IDE with
+ * sample data, without a device or the real assets.
+ */
 @Composable
-private fun TodayScreen() {
+fun TodayScreen() {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
 
@@ -69,10 +76,14 @@ private fun TodayScreen() {
         }
     }
 
-    val quote = remember(today) { Quotes.forDay(context, today) }
+    TodayContent(fate = fate, now = now, quote = remember(today) { Quotes.forDay(context, today) })
+}
+
+@Composable
+fun TodayContent(fate: LocalDate, now: LocalDateTime, quote: Quote) {
     val deathAt = remember(fate) { fate.atStartOfDay() }
-    val past = remember(now, deathAt) { now.isAfter(deathAt) }
-    val d = remember(now, deathAt) { Duration.between(now, deathAt).abs() }
+    val past = now.isAfter(deathAt)
+    val d = Duration.between(now, deathAt).abs()
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -109,7 +120,7 @@ private fun TodayScreen() {
         )
 
         Spacer(Modifier.height(14.dp))
-        Divider(color = ACCENT, thickness = 1.dp)
+        HorizontalDivider(color = ACCENT, thickness = 1.dp)
         Spacer(Modifier.height(14.dp))
 
         if (quote.title.isNotEmpty()) {
@@ -146,7 +157,11 @@ private fun TodayScreen() {
 
         if (quote.reflection.isNotEmpty()) {
             Spacer(Modifier.height(18.dp))
-            Divider(color = MUTED, thickness = 1.dp, modifier = Modifier.padding(horizontal = 40.dp))
+            HorizontalDivider(
+                color = MUTED,
+                thickness = 1.dp,
+                modifier = Modifier.padding(horizontal = 40.dp),
+            )
             Spacer(Modifier.height(18.dp))
             Text(
                 text = quote.reflection,
@@ -198,4 +213,51 @@ private fun Cell(value: String, unit: String) {
             fontSize = 11.sp,
         )
     }
+}
+
+// ── IDE previews ───────────────────────────────────────────────────────
+// These render in Android Studio's design pane with no device or emulator.
+// The sample entry is the real August 28 text, so the preview shows a
+// realistic amount of prose rather than a flattering short one.
+
+private val SAMPLE = Quote(
+    title = "The Opulent Stoic",
+    text = "The founder of the universe, who assigned to us the laws of life, " +
+        "provided that we should live well, but not in luxury.",
+    author = "Seneca, Moral Letters, 119.15b",
+    reflection = "Even in his own time, Seneca was criticized for preaching Stoic " +
+        "virtues while accumulating one of the largest fortunes in Rome. His critics' " +
+        "derisive nickname for him was \"The Opulent Stoic.\"\n\nSeneca's response to " +
+        "this criticism is pretty simple: he might have wealth, but he wasn't dependent " +
+        "on it or addicted to it.",
+)
+
+@Preview(name = "Today", showBackground = true, backgroundColor = 0xFF0A0A0A, heightDp = 900)
+@Composable
+private fun PreviewToday() {
+    TodayContent(
+        fate = LocalDate.of(2051, 6, 18),
+        now = LocalDateTime.of(2026, 8, 29, 11, 18, 23),
+        quote = SAMPLE,
+    )
+}
+
+@Preview(name = "Borrowed time", showBackground = true, backgroundColor = 0xFF0A0A0A, heightDp = 900)
+@Composable
+private fun PreviewPast() {
+    TodayContent(
+        fate = LocalDate.of(2019, 7, 23),
+        now = LocalDateTime.of(2026, 8, 29, 11, 18, 23),
+        quote = SAMPLE,
+    )
+}
+
+@Preview(name = "No reflection", showBackground = true, backgroundColor = 0xFF0A0A0A, heightDp = 500)
+@Composable
+private fun PreviewMinimal() {
+    TodayContent(
+        fate = LocalDate.of(2036, 1, 11),
+        now = LocalDateTime.of(2026, 8, 29, 11, 18, 23),
+        quote = Quote.FALLBACK,
+    )
 }
