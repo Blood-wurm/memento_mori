@@ -1,225 +1,787 @@
 {
-  "spec_version": 1,
-  "description": "Pinned outputs of the Memento Mori fate derivation. Any implementation must reproduce every case exactly to show the same fate as another device on the same seed. digest = sha256(\"<seed>|<YYYY-MM-DD>|<nonce>\"); branch = digest[0:8] big-endian uint / 2**64; pick = digest[8:16] big-endian uint. branch < past_probability selects the past range [range_start, day-1], else the future range [day+1, range_end]; pick %% (span+1) indexes into it. Ranges clamp to range_start/range_end.",
+  "spec_version": 2,
+  "purpose": "Pinned outputs of the Memento Mori fate derivation. Any implementation must reproduce every case exactly to show the same fate as another device holding the same seed.",
+  "algorithm": [
+    "payload = seed + '|' + day(YYYY-MM-DD) + '|' + nonce, encoded UTF-8",
+    "digest  = SHA-256(payload)",
+    "branch  = digest[0:8]  as a big-endian UNSIGNED 64-bit integer",
+    "pick    = digest[8:16] as a big-endian UNSIGNED 64-bit integer",
+    "if branch < past_threshold_uint64:",
+    "    hi   = min(day - 1 day, range_end)",
+    "    if hi < range_start: result = range_start",
+    "    else: result = range_start + (pick mod ((hi - range_start).days + 1)) days",
+    "else:",
+    "    lo   = max(day + 1 day, range_start)",
+    "    if lo > range_end: result = range_end",
+    "    else: result = lo + (pick mod ((range_end - lo).days + 1)) days"
+  ],
+  "porting_notes": [
+    "branch and pick are UNSIGNED 64-bit. Kotlin Long and Swift Int are signed, so any digest slice with the top bit set reads as negative (about half of all draws). In both languages `negative % n` is negative, giving a wrong date or an exception. Use ULong / UInt64.",
+    "past_threshold_uint64 is exact integer arithmetic: (9 * 2**64) // 100. Do NOT recompute it as int(0.09 * 2**64) - that is 61 lower and will disagree on rare draws.",
+    "branch_uint64 and pick_uint64 are decimal STRINGS here because they exceed 2**53 and would be corrupted by a JSON double.",
+    "Dates are proleptic Gregorian calendar days; all arithmetic is in whole days with no timezone or clock component.",
+    "The day is the LOCAL calendar date on the device. Two devices in different timezones will briefly disagree around midnight; that is intended, each shows its own local day."
+  ],
+  "past_threshold_uint64": "1660206966633859645",
   "past_probability": 0.09,
   "range_start": "2017-02-12",
   "range_end": "2066-12-31",
+  "coverage": {
+    "cases": 75,
+    "past_branch": 8,
+    "branch_high_bit_set": 43,
+    "pick_high_bit_set": 42
+  },
   "cases": [
     {
       "seed": "0123456789abcdef0123456789abcdef",
       "day": "2026-01-01",
       "nonce": 0,
+      "digest_sha256": "3bcb0ec3c869e401f0c91e1fbce423ecd2b408b8c3a287743cf424760665ec47",
+      "branch_uint64": "4308553702553805825",
+      "pick_uint64": "17350432161083433964",
+      "past_branch": false,
       "death_date": "2059-09-22"
     },
     {
       "seed": "0123456789abcdef0123456789abcdef",
-      "day": "2026-08-28",
+      "day": "2026-08-29",
       "nonce": 0,
-      "death_date": "2032-11-05"
+      "digest_sha256": "b0e41eba61db49357de4a3aad0ee3d4bd8b585dec2067f58fefc1e4ca9179b8b",
+      "branch_uint64": "12746346631219857717",
+      "pick_uint64": "9071555503476063563",
+      "past_branch": false,
+      "death_date": "2030-02-09"
     },
     {
       "seed": "0123456789abcdef0123456789abcdef",
       "day": "2028-02-29",
       "nonce": 0,
+      "digest_sha256": "53fafb11a804854b0bf3d5e4efe3e3976378f1b3afd8bfd0271554ded9b8a5ab",
+      "branch_uint64": "6051425102577567051",
+      "pick_uint64": "861267133011846039",
+      "past_branch": false,
       "death_date": "2047-04-25"
     },
     {
       "seed": "0123456789abcdef0123456789abcdef",
       "day": "2017-02-12",
       "nonce": 0,
+      "digest_sha256": "be429b1020d51211e43b7155b13d9593831e181d59cdd2f6a7247d6ed88ee987",
+      "branch_uint64": "13709690709241827857",
+      "pick_uint64": "16445863077133260179",
+      "past_branch": false,
       "death_date": "2023-08-01"
     },
     {
       "seed": "0123456789abcdef0123456789abcdef",
       "day": "2066-12-31",
       "nonce": 0,
+      "digest_sha256": "b8ebe887e34ba50feb5cf65249af4c562ebb06616e41c4837b3fca6eae21277c",
+      "branch_uint64": "13324999592837358863",
+      "pick_uint64": "16959701130054421590",
+      "past_branch": false,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2016-12-31",
+      "nonce": 0,
+      "digest_sha256": "60202657097c752d4a65f878cd395e7707a3aa8fa9c86fb68fcbc871d636c1e6",
+      "branch_uint64": "6926578382158984493",
+      "pick_uint64": "5360964129177296503",
+      "past_branch": false,
+      "death_date": "2031-09-10"
+    },
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2067-01-01",
+      "nonce": 0,
+      "digest_sha256": "ff2bbf61e74f3ef22930fec7b5746eb6689e02ae050887cecec83a93deaa960b",
+      "branch_uint64": "18387000330883645170",
+      "pick_uint64": "2968152288133410486",
+      "past_branch": false,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2099-06-15",
+      "nonce": 0,
+      "digest_sha256": "c787563a84df649c5e3374ea620964116517731141a4fbef762a3d997a4d07f0",
+      "branch_uint64": "14377555144740922524",
+      "pick_uint64": "6787897613393421329",
+      "past_branch": false,
       "death_date": "2066-12-31"
     },
     {
       "seed": "0123456789abcdef0123456789abcdef",
       "day": "2000-01-01",
       "nonce": 0,
+      "digest_sha256": "a6b7d95eaa72ef42f61ede2b0330c05aea371f04b0148c0ef1bafc7443100746",
+      "branch_uint64": "12013309531643899714",
+      "pick_uint64": "17734856658950078554",
+      "past_branch": false,
       "death_date": "2044-12-01"
     },
     {
       "seed": "0123456789abcdef0123456789abcdef",
-      "day": "2099-06-15",
+      "day": "1970-01-01",
       "nonce": 0,
-      "death_date": "2066-12-31"
-    },
-    {
-      "seed": "0123456789abcdef0123456789abcdef",
-      "day": "2026-12-31",
-      "nonce": 0,
-      "death_date": "2041-04-22"
+      "digest_sha256": "b70b2c4935cb467adbbc1996edccf40c2e1690286f6e825c3e2ead6d46a64c21",
+      "branch_uint64": "13189684626631378554",
+      "pick_uint64": "15833558525953242124",
+      "past_branch": false,
+      "death_date": "2056-05-22"
     },
     {
       "seed": "memento-mori-reference-seed",
       "day": "2026-01-01",
       "nonce": 0,
+      "digest_sha256": "a8deccf8a2b41ec9a616cdbbbf6a6493b271ca98949ea67b9b6777db51cddf63",
+      "branch_uint64": "12168388611455327945",
+      "pick_uint64": "11967979266037671059",
+      "past_branch": false,
       "death_date": "2045-07-22"
     },
     {
       "seed": "memento-mori-reference-seed",
-      "day": "2026-08-28",
+      "day": "2026-08-29",
       "nonce": 0,
-      "death_date": "2062-05-09"
+      "digest_sha256": "b997f35bd932cda40d8131a3726d89d9a2a6a564767ce62164afa4c5bd5c8cea",
+      "branch_uint64": "13373425194311536036",
+      "pick_uint64": "973113572557949401",
+      "past_branch": false,
+      "death_date": "2053-04-07"
     },
     {
       "seed": "memento-mori-reference-seed",
       "day": "2028-02-29",
       "nonce": 0,
+      "digest_sha256": "8fae2046e85a4094e62137d9f94f704fd49531387cb478a0ce42a30d4fd8ef89",
+      "branch_uint64": "10353248082289377428",
+      "pick_uint64": "16582596712285040719",
+      "past_branch": false,
       "death_date": "2054-05-23"
     },
     {
       "seed": "memento-mori-reference-seed",
       "day": "2017-02-12",
       "nonce": 0,
+      "digest_sha256": "d98d16cdd4e936cb7e4956c2eebe2185b388352e2fd8ef49d774a598b33a1cef",
+      "branch_uint64": "15676210951242725067",
+      "pick_uint64": "9099899917307879813",
+      "past_branch": false,
       "death_date": "2035-09-12"
     },
     {
       "seed": "memento-mori-reference-seed",
       "day": "2066-12-31",
       "nonce": 0,
+      "digest_sha256": "bbd5816d6f7ca32c5894cd3d0d28a47b140df1de22372be9f4d724fb239cfef9",
+      "branch_uint64": "13534866562153751340",
+      "pick_uint64": "6382952233988301947",
+      "past_branch": false,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "memento-mori-reference-seed",
+      "day": "2016-12-31",
+      "nonce": 0,
+      "digest_sha256": "5b1eecaa48de46005394e26fcb7cc6d70babc49a21c33a171b853a2df09e3ae4",
+      "branch_uint64": "6565945522863883776",
+      "pick_uint64": "6022687571484395223",
+      "past_branch": false,
+      "death_date": "2035-05-12"
+    },
+    {
+      "seed": "memento-mori-reference-seed",
+      "day": "2067-01-01",
+      "nonce": 0,
+      "digest_sha256": "191f4de2b694ac66d2480cd2b732d507f8a65157bed4a8a801b246019773e621",
+      "branch_uint64": "1810251211347373158",
+      "pick_uint64": "15152375045444261127",
+      "past_branch": false,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "memento-mori-reference-seed",
+      "day": "2099-06-15",
+      "nonce": 0,
+      "digest_sha256": "b0628b294ba882c900850032fca9e4bda51694665ed78e155ab46f061279b6fc",
+      "branch_uint64": "12709874107872215753",
+      "pick_uint64": "37436390889874621",
+      "past_branch": false,
       "death_date": "2066-12-31"
     },
     {
       "seed": "memento-mori-reference-seed",
       "day": "2000-01-01",
       "nonce": 0,
+      "digest_sha256": "0553adb6cf57137d9560963557dfd9eed7c59b727f23bb466c3ca73e6db84a42",
+      "branch_uint64": "383841393930867581",
+      "pick_uint64": "10763768265267206638",
+      "past_branch": true,
       "death_date": "2017-02-12"
     },
     {
       "seed": "memento-mori-reference-seed",
-      "day": "2099-06-15",
+      "day": "1970-01-01",
       "nonce": 0,
-      "death_date": "2066-12-31"
-    },
-    {
-      "seed": "memento-mori-reference-seed",
-      "day": "2026-12-31",
-      "nonce": 0,
-      "death_date": "2032-09-28"
+      "digest_sha256": "9edc00f5bc7e168aa6db41d09730ac8be5b85dfb3972e2fda499ae112914d3a0",
+      "branch_uint64": "11447025408298325642",
+      "pick_uint64": "12023275994341223563",
+      "past_branch": false,
+      "death_date": "2030-02-07"
     },
     {
       "seed": "ffffffffffffffffffffffffffffffff",
       "day": "2026-01-01",
       "nonce": 0,
+      "digest_sha256": "81a461cca789fc47d512c1fb4736a253736223be1bb3d258c2b47b60bc2c3d2b",
+      "branch_uint64": "9341699058685312071",
+      "pick_uint64": "15353547364635157075",
+      "past_branch": false,
       "death_date": "2043-04-08"
     },
     {
       "seed": "ffffffffffffffffffffffffffffffff",
-      "day": "2026-08-28",
+      "day": "2026-08-29",
       "nonce": 0,
-      "death_date": "2037-12-17"
+      "digest_sha256": "88f9435b92174cd72671315b3a4a4fcc4b64f6eefa3b4dc7bf6379ad3643daae",
+      "branch_uint64": "9869994118931238103",
+      "pick_uint64": "2770049513699299276",
+      "past_branch": false,
+      "death_date": "2038-11-17"
     },
     {
       "seed": "ffffffffffffffffffffffffffffffff",
       "day": "2028-02-29",
       "nonce": 0,
+      "digest_sha256": "71499f6185aa5580e8e87b1dfa1a5cd3ee8c7e1311256034d004e83370fb39ec",
+      "branch_uint64": "8163231040788911488",
+      "pick_uint64": "16782799380076453075",
+      "past_branch": false,
       "death_date": "2056-05-08"
     },
     {
       "seed": "ffffffffffffffffffffffffffffffff",
       "day": "2017-02-12",
       "nonce": 0,
+      "digest_sha256": "8b3b5c618deb3cb9f3f5d4a7253af78abd0d007c8206c5e790b95978c05606af",
+      "branch_uint64": "10032714168960498873",
+      "pick_uint64": "17579190534859847562",
+      "past_branch": false,
       "death_date": "2043-01-13"
     },
     {
       "seed": "ffffffffffffffffffffffffffffffff",
       "day": "2066-12-31",
       "nonce": 0,
+      "digest_sha256": "1c072984303dab0dc3c7d0706fede054a6feb481a2ca61ee182d7693c916f4a1",
+      "branch_uint64": "2019628605620726541",
+      "pick_uint64": "14107473539094143060",
+      "past_branch": false,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "ffffffffffffffffffffffffffffffff",
+      "day": "2016-12-31",
+      "nonce": 0,
+      "digest_sha256": "a0ae861f19297a44355f6be981d35a8ccce82ed5cb1d1eb8ddf4b8f2177f8ccc",
+      "branch_uint64": "11578339160140380740",
+      "pick_uint64": "3845911257447357068",
+      "past_branch": false,
+      "death_date": "2065-10-06"
+    },
+    {
+      "seed": "ffffffffffffffffffffffffffffffff",
+      "day": "2067-01-01",
+      "nonce": 0,
+      "digest_sha256": "027c7aa314dba451c3b4c6755551eb7b72b6092759074d34dd0764effca07908",
+      "branch_uint64": "179152926036173905",
+      "pick_uint64": "14102114540448770939",
+      "past_branch": true,
+      "death_date": "2039-11-03"
+    },
+    {
+      "seed": "ffffffffffffffffffffffffffffffff",
+      "day": "2099-06-15",
+      "nonce": 0,
+      "digest_sha256": "6733943e4e5096cb24bb1153e80c54f95fd445642321c5298624f4a448677530",
+      "branch_uint64": "7436450405041608395",
+      "pick_uint64": "2646728258083378425",
+      "past_branch": false,
       "death_date": "2066-12-31"
     },
     {
       "seed": "ffffffffffffffffffffffffffffffff",
       "day": "2000-01-01",
       "nonce": 0,
+      "digest_sha256": "f1382f35dc937d1e77afc47e2ef0b04179ed6720c3f4e93b273b387e7fa0a7b0",
+      "branch_uint64": "17381694670216854814",
+      "pick_uint64": "8624327857670238273",
+      "past_branch": false,
       "death_date": "2026-11-25"
     },
     {
       "seed": "ffffffffffffffffffffffffffffffff",
-      "day": "2099-06-15",
+      "day": "1970-01-01",
       "nonce": 0,
-      "death_date": "2066-12-31"
-    },
-    {
-      "seed": "ffffffffffffffffffffffffffffffff",
-      "day": "2026-12-31",
-      "nonce": 0,
-      "death_date": "2058-02-11"
+      "digest_sha256": "d9227b5d74418761e409729f5d6b711f6b0f7ec42c8a34ffd3f9367d27c379ef",
+      "branch_uint64": "15646203696751150945",
+      "pick_uint64": "16431790744230654239",
+      "past_branch": false,
+      "death_date": "2063-12-27"
     },
     {
       "seed": "",
       "day": "2026-01-01",
       "nonce": 0,
+      "digest_sha256": "d7a132eed5749dda750fd583e23f6c0455599798003c1b0795c4fef8197c62e5",
+      "branch_uint64": "15537756190769716698",
+      "pick_uint64": "8435195389501467652",
+      "past_branch": false,
       "death_date": "2048-10-09"
     },
     {
       "seed": "",
-      "day": "2026-08-28",
+      "day": "2026-08-29",
       "nonce": 0,
-      "death_date": "2044-05-09"
+      "digest_sha256": "68f0c291f9d0898c0287b6c0af072d4148a165fe7fd43ba2d921c912e2b9214c",
+      "branch_uint64": "7561757706572302732",
+      "pick_uint64": "182315248618253633",
+      "past_branch": false,
+      "death_date": "2045-04-17"
     },
     {
       "seed": "",
       "day": "2028-02-29",
       "nonce": 0,
+      "digest_sha256": "eb53f59a14b6da1b7beba2667aa042c092a7ec770bb92c1d32d5f54c88acf22c",
+      "branch_uint64": "16957167064101345819",
+      "pick_uint64": "8929409247219827392",
+      "past_branch": false,
       "death_date": "2031-04-02"
     },
     {
       "seed": "",
       "day": "2017-02-12",
       "nonce": 0,
+      "digest_sha256": "d37363a31f35c8b0128691b290a02ac376d7eb22ae8d1af66fad47aa1b090bda",
+      "branch_uint64": "15236631516578957488",
+      "pick_uint64": "1334914535678552771",
+      "past_branch": false,
       "death_date": "2025-04-04"
     },
     {
       "seed": "",
       "day": "2066-12-31",
       "nonce": 0,
+      "digest_sha256": "cb2246cb703046333e511866dc9cd0cf94287fec8f8c150783194247cd49f857",
+      "branch_uint64": "14637339578482050611",
+      "pick_uint64": "4490397133532090575",
+      "past_branch": false,
       "death_date": "2066-12-31"
     },
     {
       "seed": "",
-      "day": "2000-01-01",
+      "day": "2016-12-31",
       "nonce": 0,
-      "death_date": "2018-11-07"
+      "digest_sha256": "dd5ea5da2002caeeda45b755d30d8798675b8f8e31f81306e23284d79712ff07",
+      "branch_uint64": "15951369286451383022",
+      "pick_uint64": "15728178852902307736",
+      "past_branch": false,
+      "death_date": "2030-02-20"
+    },
+    {
+      "seed": "",
+      "day": "2067-01-01",
+      "nonce": 0,
+      "digest_sha256": "f5865fdf1afec879cf76b7b1266b4d18dc425ad31d353146db39381f9c363c65",
+      "branch_uint64": "17691933598006823033",
+      "pick_uint64": "14949337984584600856",
+      "past_branch": false,
+      "death_date": "2066-12-31"
     },
     {
       "seed": "",
       "day": "2099-06-15",
       "nonce": 0,
+      "digest_sha256": "042ffed17c4c97cbd7b2a15008636a2799f9959c307cf068c4e48aed4be4458b",
+      "branch_uint64": "301739875744126923",
+      "pick_uint64": "15542662629119191591",
+      "past_branch": true,
       "death_date": "2034-01-25"
     },
     {
       "seed": "",
-      "day": "2026-12-31",
+      "day": "2000-01-01",
       "nonce": 0,
-      "death_date": "2028-11-23"
+      "digest_sha256": "8bec0b7c2016a8b49a3e58f382014ed9ccdc534c51ee31a6cb69efbf6f971b84",
+      "branch_uint64": "10082446293517904052",
+      "pick_uint64": "11114418733278383833",
+      "past_branch": false,
+      "death_date": "2018-11-07"
+    },
+    {
+      "seed": "",
+      "day": "1970-01-01",
+      "nonce": 0,
+      "digest_sha256": "00f714a6e99c0e525dc788fed6b8f583b570c09cc6a137573f4ae7d76250627c",
+      "branch_uint64": "69547026363977298",
+      "pick_uint64": "6757520393998235011",
+      "past_branch": true,
+      "death_date": "2017-02-12"
+    },
+    {
+      "seed": "seed with spaces and | pipe",
+      "day": "2026-01-01",
+      "nonce": 0,
+      "digest_sha256": "6c22bcfe1860e2b2fb09953d987980ca0de589e1b9d6eb95cf95d93f526e69b3",
+      "branch_uint64": "7791998104821097138",
+      "pick_uint64": "18089153470093951178",
+      "past_branch": false,
+      "death_date": "2027-03-22"
+    },
+    {
+      "seed": "seed with spaces and | pipe",
+      "day": "2026-08-29",
+      "nonce": 0,
+      "digest_sha256": "520b894d75947b6dde32f9afabfc07f74f2abdefa9035685bab0f4cc7c889959",
+      "branch_uint64": "5911969901632060269",
+      "pick_uint64": "16011134158155548663",
+      "past_branch": false,
+      "death_date": "2062-11-28"
+    },
+    {
+      "seed": "seed with spaces and | pipe",
+      "day": "2028-02-29",
+      "nonce": 0,
+      "digest_sha256": "9c3b9a8fe545e5e80adc759a5c8fb48a05012d2544ea78abc46fad2858ac0989",
+      "branch_uint64": "11257761636360250856",
+      "pick_uint64": "782629741093958794",
+      "past_branch": false,
+      "death_date": "2054-01-28"
+    },
+    {
+      "seed": "seed with spaces and | pipe",
+      "day": "2017-02-12",
+      "nonce": 0,
+      "digest_sha256": "1a84e2438c37016377fa6667b20736ef3b4d2933ee004ee65546dc24f24c79e6",
+      "branch_uint64": "1910900921655034211",
+      "pick_uint64": "8645335030245570287",
+      "past_branch": false,
+      "death_date": "2056-07-26"
+    },
+    {
+      "seed": "seed with spaces and | pipe",
+      "day": "2066-12-31",
+      "nonce": 0,
+      "digest_sha256": "221039742963312983de291218b4045db7f36f06a66fadb16dc245663e218cac",
+      "branch_uint64": "2454524967990276393",
+      "pick_uint64": "9502077421498926173",
+      "past_branch": false,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "seed with spaces and | pipe",
+      "day": "2016-12-31",
+      "nonce": 0,
+      "digest_sha256": "00ec4bdc20c91c1b37e757acf1e1c19759362be65802483a3d799bd99b7684c8",
+      "branch_uint64": "66511503318653979",
+      "pick_uint64": "4028284792010293655",
+      "past_branch": true,
+      "death_date": "2017-02-12"
+    },
+    {
+      "seed": "seed with spaces and | pipe",
+      "day": "2067-01-01",
+      "nonce": 0,
+      "digest_sha256": "cbbc67ecad6ab6bd1143c8a72e125b64ec24aea358fdd63d7f8602c8e2f8011c",
+      "branch_uint64": "14680723151540369085",
+      "pick_uint64": "1244058542442437476",
+      "past_branch": false,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "seed with spaces and | pipe",
+      "day": "2099-06-15",
+      "nonce": 0,
+      "digest_sha256": "722da403a4c756da5a548d09e22282851babc9c7ac95e6c6015956204330eb5f",
+      "branch_uint64": "8227412429832148698",
+      "pick_uint64": "6508982435045343877",
+      "past_branch": false,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "seed with spaces and | pipe",
+      "day": "2000-01-01",
+      "nonce": 0,
+      "digest_sha256": "ed092b3d1dade48c815126ae7959e44a86974bf10361c4c7b54957a2a1d49661",
+      "branch_uint64": "17080230603270251660",
+      "pick_uint64": "9318271634808366154",
+      "past_branch": false,
+      "death_date": "2062-05-01"
+    },
+    {
+      "seed": "seed with spaces and | pipe",
+      "day": "1970-01-01",
+      "nonce": 0,
+      "digest_sha256": "6d6fd2390ac44099451f06945d8e0f0cf083e91715c1a5b52a06aa1643c2228f",
+      "branch_uint64": "7885752614984630425",
+      "pick_uint64": "4980706947189575436",
+      "past_branch": false,
+      "death_date": "2053-09-07"
+    },
+    {
+      "seed": "s\u00ebed-w\u00edth-\u00fcnicode-\u5b57",
+      "day": "2026-01-01",
+      "nonce": 0,
+      "digest_sha256": "7295966ad7fc8e1ded38915edbed22c092aa81236c54f640d15ab04e4adf36cc",
+      "branch_uint64": "8256670877488025117",
+      "pick_uint64": "17093572222287422144",
+      "past_branch": false,
+      "death_date": "2034-11-10"
+    },
+    {
+      "seed": "s\u00ebed-w\u00edth-\u00fcnicode-\u5b57",
+      "day": "2026-08-29",
+      "nonce": 0,
+      "digest_sha256": "af2c11fc00d823ccdebbc2436401326529bb51c9d11cb33d509fd9fa667db292",
+      "branch_uint64": "12622483629656253388",
+      "pick_uint64": "16049635291761291877",
+      "past_branch": false,
+      "death_date": "2038-01-06"
+    },
+    {
+      "seed": "s\u00ebed-w\u00edth-\u00fcnicode-\u5b57",
+      "day": "2028-02-29",
+      "nonce": 0,
+      "digest_sha256": "ca0168d94f41a0a099a9a31985983f9d0a3bcac6bea56d2e4f752b74c067e9a5",
+      "branch_uint64": "14556030753185046688",
+      "pick_uint64": "11072560488877932445",
+      "past_branch": false,
+      "death_date": "2039-05-08"
+    },
+    {
+      "seed": "s\u00ebed-w\u00edth-\u00fcnicode-\u5b57",
+      "day": "2017-02-12",
+      "nonce": 0,
+      "digest_sha256": "c74bed8fcf5e1596f60596a57ff7c028fe5f7d5ae9e86e680d2fcb053193cd40",
+      "branch_uint64": "14360833038716114326",
+      "pick_uint64": "17727741145774538792",
+      "past_branch": false,
+      "death_date": "2044-05-21"
+    },
+    {
+      "seed": "s\u00ebed-w\u00edth-\u00fcnicode-\u5b57",
+      "day": "2066-12-31",
+      "nonce": 0,
+      "digest_sha256": "1c7ad6b9db89970d0a6dc36da280828c45d943afeb654d67bfb5964e2a2f128c",
+      "branch_uint64": "2052188673961203469",
+      "pick_uint64": "751471588485923468",
+      "past_branch": false,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "s\u00ebed-w\u00edth-\u00fcnicode-\u5b57",
+      "day": "2016-12-31",
+      "nonce": 0,
+      "digest_sha256": "9721978836be843ae0beb372d896f33dd48dca80593ef4aea74d8fc29c3aa673",
+      "branch_uint64": "10890151985248371770",
+      "pick_uint64": "16194578615912297277",
+      "past_branch": false,
+      "death_date": "2033-11-12"
+    },
+    {
+      "seed": "s\u00ebed-w\u00edth-\u00fcnicode-\u5b57",
+      "day": "2067-01-01",
+      "nonce": 0,
+      "digest_sha256": "d90182ef816fde9e90251f69fb9c82fa5f6c21012700455229f7fee92130a082",
+      "branch_uint64": "15636923346387459742",
+      "pick_uint64": "10386742655653282554",
+      "past_branch": false,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "s\u00ebed-w\u00edth-\u00fcnicode-\u5b57",
+      "day": "2099-06-15",
+      "nonce": 0,
+      "digest_sha256": "99b92fb80eebcd4b63b904d165bd2f832776f2fa22534cdcd0d7954427e9bd18",
+      "branch_uint64": "11076937226065268043",
+      "pick_uint64": "7185779977847910275",
+      "past_branch": false,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "s\u00ebed-w\u00edth-\u00fcnicode-\u5b57",
+      "day": "2000-01-01",
+      "nonce": 0,
+      "digest_sha256": "7a5f62c066aae0579b36643ac20740280b1643bdc4626fce304214c48c5e9e94",
+      "branch_uint64": "8817875173910437975",
+      "pick_uint64": "11184236928147341352",
+      "past_branch": false,
+      "death_date": "2055-11-12"
+    },
+    {
+      "seed": "s\u00ebed-w\u00edth-\u00fcnicode-\u5b57",
+      "day": "1970-01-01",
+      "nonce": 0,
+      "digest_sha256": "657445be06cd0740fb17a22f1cabe805d9cd7d72508b148616d2e1241b4c23c8",
+      "branch_uint64": "7310544777589360448",
+      "pick_uint64": "18093108351212447749",
+      "past_branch": false,
+      "death_date": "2048-05-09"
+    },
+    {
+      "seed": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "day": "2026-01-01",
+      "nonce": 0,
+      "digest_sha256": "ce056d24c754151c6675ac4dbdad3bd561f394e3c9306146b1d4a07d159e3e63",
+      "branch_uint64": "14845391751427134748",
+      "pick_uint64": "7382996614038502357",
+      "past_branch": false,
+      "death_date": "2029-09-12"
+    },
+    {
+      "seed": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "day": "2026-08-29",
+      "nonce": 0,
+      "digest_sha256": "02b5e82ad98cffbca9c0e0770c2f24af67118c86b73c8851f50672e0c3deed26",
+      "branch_uint64": "195317429596651452",
+      "pick_uint64": "12232023389848413359",
+      "past_branch": true,
+      "death_date": "2018-02-26"
+    },
+    {
+      "seed": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "day": "2028-02-29",
+      "nonce": 0,
+      "digest_sha256": "107fc18d6c94bfb6d3e6a0d56575ce577988d94b9f948641d401b53b45f3aec9",
+      "branch_uint64": "1188881639805337526",
+      "pick_uint64": "15269068425036942935",
+      "past_branch": true,
+      "death_date": "2017-12-28"
+    },
+    {
+      "seed": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "day": "2017-02-12",
+      "nonce": 0,
+      "digest_sha256": "9a99102e58c7cfe53587c1fd065d55ec2032b8afa51c8a1f2a8663b2c2497cf1",
+      "branch_uint64": "11139952944521662437",
+      "pick_uint64": "3857264898343785964",
+      "past_branch": false,
+      "death_date": "2043-06-19"
+    },
+    {
+      "seed": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "day": "2066-12-31",
+      "nonce": 0,
+      "digest_sha256": "2d6250acd4c2ac769ff874b170ea4ec6648defd453276250e0df0609342ebc76",
+      "branch_uint64": "3270264982658526326",
+      "pick_uint64": "11527091551707221702",
+      "past_branch": false,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "day": "2016-12-31",
+      "nonce": 0,
+      "digest_sha256": "3869d310d72b1330a5433359a4455bcccd379c7df702e4583e630230a7d2f92f",
+      "branch_uint64": "4065012207961445168",
+      "pick_uint64": "11908418299798838220",
+      "past_branch": false,
+      "death_date": "2049-02-24"
+    },
+    {
+      "seed": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "day": "2067-01-01",
+      "nonce": 0,
+      "digest_sha256": "2ba8d5e30f6c2942b13a6fc0b6e3710bdb7652f3e957eef7479dc7b04db990d4",
+      "branch_uint64": "3145999510911330626",
+      "pick_uint64": "12770642566855225611",
+      "past_branch": false,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "day": "2099-06-15",
+      "nonce": 0,
+      "digest_sha256": "fe21cdca1adb7c8c2f3d8cef2be68ddc4461f16ac16190a4d82d50fe78111c7a",
+      "branch_uint64": "18312143827782827148",
+      "pick_uint64": "3404031852223565276",
+      "past_branch": false,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "day": "2000-01-01",
+      "nonce": 0,
+      "digest_sha256": "c9f59fea658a9d89c4398ec023dd99860a7a715a061b40d6851c216e731480bf",
+      "branch_uint64": "14552713599992372617",
+      "pick_uint64": "14139489460992973190",
+      "past_branch": false,
+      "death_date": "2041-09-24"
+    },
+    {
+      "seed": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "day": "1970-01-01",
+      "nonce": 0,
+      "digest_sha256": "9bb5591915835192f43e68063c49b8fe5b81df9491e6d9f1d584b1e774fe3ec7",
+      "branch_uint64": "11219972010933440914",
+      "pick_uint64": "17599618769801033982",
+      "past_branch": false,
+      "death_date": "2044-07-02"
     },
     {
       "seed": "0123456789abcdef0123456789abcdef",
-      "day": "2026-08-28",
+      "day": "2026-08-29",
       "nonce": 1,
-      "death_date": "2054-08-22"
+      "digest_sha256": "5b963ab880977e02d486cde93d6e41d3f2fe6a26db3defc13101538498872b12",
+      "branch_uint64": "6599526868063845890",
+      "pick_uint64": "15314153984561660371",
+      "past_branch": false,
+      "death_date": "2051-11-22"
     },
     {
       "seed": "0123456789abcdef0123456789abcdef",
-      "day": "2026-08-28",
+      "day": "2026-08-29",
       "nonce": 2,
-      "death_date": "2056-02-22"
+      "digest_sha256": "6a8e888c84fcaddbe07fb773f54e9956e3711ebaaeca4e7b9b886ef30b5cedc8",
+      "branch_uint64": "7678224551821225435",
+      "pick_uint64": "16176850095202802006",
+      "past_branch": false,
+      "death_date": "2048-10-15"
     },
     {
       "seed": "0123456789abcdef0123456789abcdef",
-      "day": "2026-08-28",
+      "day": "2026-08-29",
       "nonce": 7,
-      "death_date": "2065-07-12"
+      "digest_sha256": "a14037809bac63ee0b078a6354a7f88fabb69ce9ce5f07bb55523a5e975f94dc",
+      "branch_uint64": "11619348064122987502",
+      "pick_uint64": "794756018480871567",
+      "past_branch": false,
+      "death_date": "2058-08-17"
     },
     {
       "seed": "0123456789abcdef0123456789abcdef",
-      "day": "2026-08-28",
+      "day": "2026-08-29",
       "nonce": 99,
-      "death_date": "2045-11-15"
+      "digest_sha256": "8189e23228370e82e1456e0a2d07c363ca951633f0d3aa361a0159ab09d6bbd3",
+      "branch_uint64": "9334240407753002626",
+      "pick_uint64": "16232501421911032675",
+      "past_branch": false,
+      "death_date": "2038-10-29"
+    },
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2026-08-29",
+      "nonce": 1000000,
+      "digest_sha256": "0f69e04c3af55e270cb34b15e343da6143c3f778336369e76f2f8361563594de",
+      "branch_uint64": "1110665401134833191",
+      "pick_uint64": "915157706665613921",
+      "past_branch": true,
+      "death_date": "2023-12-29"
     }
   ]
 }

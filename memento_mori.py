@@ -449,13 +449,34 @@ def save_config(cfg: dict, force: bool = False) -> None:
 #  it still reproduces.  Port it, do not reinvent it.
 #
 #     digest = sha256("<seed>|<YYYY-MM-DD>|<nonce>")
-#     branch = digest[0:8]  as a big-endian uint, divided by 2**64
-#     pick   = digest[8:16] as a big-endian uint
+#     branch = digest[0:8]  as a big-endian UNSIGNED 64-bit integer
+#     pick   = digest[8:16] as a big-endian UNSIGNED 64-bit integer
 #
-#  branch < PAST_PROBABILITY selects the "already dead" range, otherwise
-#  the living range; pick indexes uniformly into whichever was chosen.
+#  branch < PAST_THRESHOLD selects the "already dead" range, otherwise the
+#  living range; pick indexes uniformly into whichever was chosen.
+#
+#  Both comparisons are integer-only on purpose. Deriving a float and
+#  comparing against PAST_PROBABILITY would put IEEE-754 rounding into a
+#  cross-language contract for no benefit.
+#
+#  PORTING: these are UNSIGNED values. Kotlin's Long and Swift's Int are
+#  signed, so any digest slice with the top bit set — about half of all
+#  draws — reads as negative, and `negative % n` is negative in both
+#  languages, yielding a wrong date or an exception. Use ULong / UInt64,
+#  or Long.toULong(). fate_fixtures.json pins the digest, branch and pick
+#  for every case so a port can be diffed step by step rather than only
+#  at the final date.
 
-FATE_SPEC_VERSION = 1
+FATE_SPEC_VERSION = 2
+
+# The past-branch cutoff, as an exact integer. Derived by rational
+# arithmetic, never from the float: int(0.09 * 2**64) lands 61 short of the
+# true value, and that is precisely the drift a port must not inherit.
+# Every language computes (9 * 2**64) // 100 identically.
+PAST_PROBABILITY_NUM = 9
+PAST_PROBABILITY_DEN = 100
+PAST_THRESHOLD = (PAST_PROBABILITY_NUM * (1 << 64)) // PAST_PROBABILITY_DEN
+assert PAST_THRESHOLD == 1660206966633859645, "fate threshold drifted"
 
 
 def _fate_digest(seed: str, day: date, nonce: int = 0) -> bytes:
@@ -463,13 +484,19 @@ def _fate_digest(seed: str, day: date, nonce: int = 0) -> bytes:
     return hashlib.sha256(payload).digest()
 
 
+def fate_values(seed: str, day: date, nonce: int = 0) -> tuple:
+    """(digest, branch, pick) — the intermediates a port needs to compare."""
+    digest = _fate_digest(seed, day, nonce)
+    return (digest,
+            int.from_bytes(digest[0:8],  "big"),    # unsigned 64-bit
+            int.from_bytes(digest[8:16], "big"))    # unsigned 64-bit
+
+
 def derive_death_date(seed: str, day: date, nonce: int = 0) -> date:
     """The death date shown on `day` for `seed`.  Pure and reproducible."""
-    digest = _fate_digest(seed, day, nonce)
-    branch = int.from_bytes(digest[0:8],  "big") / float(1 << 64)   # [0.0, 1.0)
-    pick   = int.from_bytes(digest[8:16], "big")
+    _, branch, pick = fate_values(seed, day, nonce)
 
-    if branch < PAST_PROBABILITY:
+    if branch < PAST_THRESHOLD:
         # "already dead" branch — a date in the past
         past_end = min(day - timedelta(days=1), DEATH_DATE_END)
         if past_end < DEATH_DATE_START:
@@ -2287,16 +2314,30 @@ def check_fate_fixtures() -> list:
     problems = []
     for i, case in enumerate(data["cases"]):
         try:
-            got = derive_death_date(case["seed"],
-                                    date.fromisoformat(case["day"]),
-                                    case.get("nonce", 0)).isoformat()
+            day = date.fromisoformat(case["day"])
+            nonce = case.get("nonce", 0)
+            digest, branch, pick = fate_values(case["seed"], day, nonce)
+            got = derive_death_date(case["seed"], day, nonce).isoformat()
         except Exception as e:
             problems.append(f"case {i}: {e}")
             continue
-        if got != case["death_date"]:
-            problems.append(
-                f"seed={case['seed'][:8]}… day={case['day']} "
-                f"nonce={case.get('nonce', 0)}: got {got}, expected {case['death_date']}")
+
+        label = f"case {i} (day={case['day']} nonce={nonce})"
+        # Compare intermediates first: a port that diverges here is failing at
+        # a known step (hashing, byte order, signedness) rather than mysteriously
+        # producing the wrong date.
+        for field, actual in (("digest_sha256", digest.hex()),
+                              ("branch_uint64", str(branch)),
+                              ("pick_uint64",   str(pick))):
+            expected = case.get(field)
+            if expected is not None and actual != expected:
+                problems.append(f"{label}: {field} is {actual}, expected {expected}")
+                break
+        else:
+            if got != case["death_date"]:
+                problems.append(
+                    f"{label}: got {got}, expected {case['death_date']}")
+
     if len(problems) > 6:
         problems = problems[:6] + [f"... and {len(problems) - 6} more"]
     return problems
