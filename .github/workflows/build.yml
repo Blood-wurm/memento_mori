@@ -1,18 +1,52 @@
 # Place this file at:  .github/workflows/build.yml
 #
-# Builds MementoMori.exe on every push of a version tag (v1.0, v1.1, ...)
-# and attaches it to a GitHub Release. Can also be run manually from the
-# Actions tab ("Run workflow"), which produces a downloadable artifact.
+# Verifies the app on every push and PR, and on a version tag (v1.0, v1.1, ...)
+# builds MementoMori.exe and attaches it to a GitHub Release. Can also be run
+# manually from the Actions tab ("Run workflow"), producing a downloadable
+# artifact.
 
 name: Build Windows EXE
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
+  # Fast, headless gate: syntax, imports and data integrity. Runs on every
+  # push so a broken quotes.json is caught here rather than on someone's
+  # desktop at midnight.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-tk
+          pip install pillow screeninfo
+
+      - name: Compile check
+        run: python -m compileall -q memento_mori.py
+
+      - name: Self-check (quotes, config, date generation)
+        run: python memento_mori.py --check
+
+      - name: CLI smoke test
+        run: |
+          python memento_mori.py --version
+          python memento_mori.py --help
+          python memento_mori.py --status
+
   build:
+    needs: check
     runs-on: windows-latest
 
     steps:
@@ -27,6 +61,9 @@ jobs:
       - name: Install dependencies
         run: pip install pillow screeninfo pyinstaller
 
+      - name: Verify on Windows before packaging
+        run: python memento_mori.py --check
+
       - name: Build executable
         run: >
           pyinstaller --onefile --noconsole --name MementoMori
@@ -35,6 +72,19 @@ jobs:
           --add-data "memento_mori.ico;."
           --add-data "quotes.json;."
           memento_mori.py
+
+      - name: Verify the packaged exe starts
+        # --check exits non-zero if the bundled quotes.json did not make it
+        # into the exe, catching a broken --add-data before release.
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\MementoMori.exe -ArgumentList '--check' `
+                             -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) {
+            Write-Error "Packaged exe failed its self-check (exit $($p.ExitCode))"
+            exit 1
+          }
+          Write-Host "Packaged exe passed its self-check."
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4

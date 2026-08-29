@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+build/
+dist/
+*.spec
+
+# Runtime state (per-machine, not source)
+memento.log
+memento.log.*
+memento.lock
+memento_config.json.corrupt
+.mm-*
+
+# Stray output
+nohup.out
+
+# Per-machine runtime state (window position, current fate)
+memento_config.json
