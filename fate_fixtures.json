@@ -1,0 +1,225 @@
+{
+  "spec_version": 1,
+  "description": "Pinned outputs of the Memento Mori fate derivation. Any implementation must reproduce every case exactly to show the same fate as another device on the same seed. digest = sha256(\"<seed>|<YYYY-MM-DD>|<nonce>\"); branch = digest[0:8] big-endian uint / 2**64; pick = digest[8:16] big-endian uint. branch < past_probability selects the past range [range_start, day-1], else the future range [day+1, range_end]; pick %% (span+1) indexes into it. Ranges clamp to range_start/range_end.",
+  "past_probability": 0.09,
+  "range_start": "2017-02-12",
+  "range_end": "2066-12-31",
+  "cases": [
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2026-01-01",
+      "nonce": 0,
+      "death_date": "2059-09-22"
+    },
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2026-08-28",
+      "nonce": 0,
+      "death_date": "2032-11-05"
+    },
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2028-02-29",
+      "nonce": 0,
+      "death_date": "2047-04-25"
+    },
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2017-02-12",
+      "nonce": 0,
+      "death_date": "2023-08-01"
+    },
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2066-12-31",
+      "nonce": 0,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2000-01-01",
+      "nonce": 0,
+      "death_date": "2044-12-01"
+    },
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2099-06-15",
+      "nonce": 0,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2026-12-31",
+      "nonce": 0,
+      "death_date": "2041-04-22"
+    },
+    {
+      "seed": "memento-mori-reference-seed",
+      "day": "2026-01-01",
+      "nonce": 0,
+      "death_date": "2045-07-22"
+    },
+    {
+      "seed": "memento-mori-reference-seed",
+      "day": "2026-08-28",
+      "nonce": 0,
+      "death_date": "2062-05-09"
+    },
+    {
+      "seed": "memento-mori-reference-seed",
+      "day": "2028-02-29",
+      "nonce": 0,
+      "death_date": "2054-05-23"
+    },
+    {
+      "seed": "memento-mori-reference-seed",
+      "day": "2017-02-12",
+      "nonce": 0,
+      "death_date": "2035-09-12"
+    },
+    {
+      "seed": "memento-mori-reference-seed",
+      "day": "2066-12-31",
+      "nonce": 0,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "memento-mori-reference-seed",
+      "day": "2000-01-01",
+      "nonce": 0,
+      "death_date": "2017-02-12"
+    },
+    {
+      "seed": "memento-mori-reference-seed",
+      "day": "2099-06-15",
+      "nonce": 0,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "memento-mori-reference-seed",
+      "day": "2026-12-31",
+      "nonce": 0,
+      "death_date": "2032-09-28"
+    },
+    {
+      "seed": "ffffffffffffffffffffffffffffffff",
+      "day": "2026-01-01",
+      "nonce": 0,
+      "death_date": "2043-04-08"
+    },
+    {
+      "seed": "ffffffffffffffffffffffffffffffff",
+      "day": "2026-08-28",
+      "nonce": 0,
+      "death_date": "2037-12-17"
+    },
+    {
+      "seed": "ffffffffffffffffffffffffffffffff",
+      "day": "2028-02-29",
+      "nonce": 0,
+      "death_date": "2056-05-08"
+    },
+    {
+      "seed": "ffffffffffffffffffffffffffffffff",
+      "day": "2017-02-12",
+      "nonce": 0,
+      "death_date": "2043-01-13"
+    },
+    {
+      "seed": "ffffffffffffffffffffffffffffffff",
+      "day": "2066-12-31",
+      "nonce": 0,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "ffffffffffffffffffffffffffffffff",
+      "day": "2000-01-01",
+      "nonce": 0,
+      "death_date": "2026-11-25"
+    },
+    {
+      "seed": "ffffffffffffffffffffffffffffffff",
+      "day": "2099-06-15",
+      "nonce": 0,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "ffffffffffffffffffffffffffffffff",
+      "day": "2026-12-31",
+      "nonce": 0,
+      "death_date": "2058-02-11"
+    },
+    {
+      "seed": "",
+      "day": "2026-01-01",
+      "nonce": 0,
+      "death_date": "2048-10-09"
+    },
+    {
+      "seed": "",
+      "day": "2026-08-28",
+      "nonce": 0,
+      "death_date": "2044-05-09"
+    },
+    {
+      "seed": "",
+      "day": "2028-02-29",
+      "nonce": 0,
+      "death_date": "2031-04-02"
+    },
+    {
+      "seed": "",
+      "day": "2017-02-12",
+      "nonce": 0,
+      "death_date": "2025-04-04"
+    },
+    {
+      "seed": "",
+      "day": "2066-12-31",
+      "nonce": 0,
+      "death_date": "2066-12-31"
+    },
+    {
+      "seed": "",
+      "day": "2000-01-01",
+      "nonce": 0,
+      "death_date": "2018-11-07"
+    },
+    {
+      "seed": "",
+      "day": "2099-06-15",
+      "nonce": 0,
+      "death_date": "2034-01-25"
+    },
+    {
+      "seed": "",
+      "day": "2026-12-31",
+      "nonce": 0,
+      "death_date": "2028-11-23"
+    },
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2026-08-28",
+      "nonce": 1,
+      "death_date": "2054-08-22"
+    },
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2026-08-28",
+      "nonce": 2,
+      "death_date": "2056-02-22"
+    },
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2026-08-28",
+      "nonce": 7,
+      "death_date": "2065-07-12"
+    },
+    {
+      "seed": "0123456789abcdef0123456789abcdef",
+      "day": "2026-08-28",
+      "nonce": 99,
+      "death_date": "2045-11-15"
+    }
+  ]
+}

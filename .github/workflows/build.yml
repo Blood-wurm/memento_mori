@@ -71,6 +71,7 @@ jobs:
           --add-data "memento_mori.png;."
           --add-data "memento_mori.ico;."
           --add-data "quotes.json;."
+          --add-data "fate_fixtures.json;."
           memento_mori.py
 
       - name: Verify the packaged exe starts

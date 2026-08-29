@@ -15,6 +15,7 @@ __version__ = "1.1.0"
 
 import tkinter as tk
 from tkinter import font as tkfont
+import hashlib
 import json
 import logging
 import logging.handlers
@@ -24,6 +25,7 @@ import random
 import platform
 import tempfile
 import traceback
+import uuid
 from datetime import datetime, date, timedelta
 from types import SimpleNamespace
 
@@ -324,8 +326,9 @@ def _default_config() -> dict:
         "window_y":       None,
         "window_w":       DEFAULT_WIDTH,
         "window_h":       DEFAULT_HEIGHT,
-        "death_date":     None,   # ISO-8601 date string
-        "death_date_day": None,   # ISO-8601 date — day the death_date was generated
+        "seed":           None,   # fate seed; share it to make devices agree
+        "fate_nonce":     0,      # per-day "new fate" counter (local override)
+        "fate_nonce_day": None,   # ISO-8601 date the nonce applies to
         "height_manual":  False,  # True once the user resizes height by hand
         "native_frame":   True,   # use the Windows resize frame / Aero Snap
     }
@@ -382,17 +385,21 @@ def validate_config(raw) -> dict:
     cfg["window_w"] = w if w is not None else DEFAULT_WIDTH
     cfg["window_h"] = h if h is not None else DEFAULT_HEIGHT
 
-    cfg["death_date"]     = _coerce_opt_date(raw.get("death_date"))
-    cfg["death_date_day"] = _coerce_opt_date(raw.get("death_date_day"))
-    # A death date without the day it was drawn cannot be aged out — drop both.
-    if cfg["death_date"] and not cfg["death_date_day"]:
-        cfg["death_date"] = None
+    seed = raw.get("seed")
+    cfg["seed"] = seed.strip() if isinstance(seed, str) and seed.strip() else None
+
+    cfg["fate_nonce_day"] = _coerce_opt_date(raw.get("fate_nonce_day"))
+    nonce = _coerce_opt_int(raw.get("fate_nonce"), 0, 1_000_000)
+    # A nonce without the day it applies to cannot be scoped — drop both.
+    cfg["fate_nonce"] = nonce or 0
+    if not cfg["fate_nonce_day"]:
+        cfg["fate_nonce"] = 0
 
     cfg["height_manual"] = bool(raw.get("height_manual", False))
     cfg["native_frame"]  = bool(raw.get("native_frame", True))
 
     dropped = [k for k in ("window_x", "window_y", "window_w", "window_h",
-                           "death_date", "death_date_day")
+                           "seed", "fate_nonce_day")
                if k in raw and raw[k] is not None and cfg[k] is None]
     if dropped:
         log.warning("Ignored malformed config values: %s", ", ".join(dropped))
@@ -429,42 +436,93 @@ def save_config(cfg: dict, force: bool = False) -> None:
         _last_saved_cfg = dict(cfg)
 
 
-def get_or_generate_death_date(cfg: dict) -> date:
-    """
-    Return today's death date, generating a fresh one when:
-      • no date has been stored yet, or
-      • the stored date belongs to a previous calendar day.
-    The result is written back into cfg (caller must call save_config).
-    """
-    today     = date.today()
-    today_str = today.isoformat()
-    if cfg.get("death_date") and cfg.get("death_date_day") == today_str:
-        try:
-            return date.fromisoformat(cfg["death_date"])
-        except (TypeError, ValueError):
-            log.warning("Stored death date %r is unusable — drawing a new one.",
-                        cfg.get("death_date"))
+# ── Fate derivation ─────────────────────────────────────────────────
+#
+#  The day's death date is a pure function of (seed, day, nonce) rather
+#  than a random draw stored in the config.  Two devices holding the same
+#  seed therefore show the same fate on the same day with nothing to sync,
+#  and any past or future day can be recomputed exactly.
+#
+#  The wire format of this derivation is a contract: changing the hash
+#  input, the digest slices, or the branch order rewrites every fate that
+#  has ever been shown.  fate_fixtures.json pins it, and --check verifies
+#  it still reproduces.  Port it, do not reinvent it.
+#
+#     digest = sha256("<seed>|<YYYY-MM-DD>|<nonce>")
+#     branch = digest[0:8]  as a big-endian uint, divided by 2**64
+#     pick   = digest[8:16] as a big-endian uint
+#
+#  branch < PAST_PROBABILITY selects the "already dead" range, otherwise
+#  the living range; pick indexes uniformly into whichever was chosen.
 
-    if random.random() < PAST_PROBABILITY:
-        # "already dead" branch — pick a date in the past
-        past_end = min(today - timedelta(days=1), DEATH_DATE_END)
-        if past_end >= DEATH_DATE_START:
-            offset = random.randint(0, (past_end - DEATH_DATE_START).days)
-            death  = DEATH_DATE_START + timedelta(days=offset)
-        else:
-            death = DEATH_DATE_START
+FATE_SPEC_VERSION = 1
+
+
+def _fate_digest(seed: str, day: date, nonce: int = 0) -> bytes:
+    payload = f"{seed}|{day.isoformat()}|{int(nonce)}".encode("utf-8")
+    return hashlib.sha256(payload).digest()
+
+
+def derive_death_date(seed: str, day: date, nonce: int = 0) -> date:
+    """The death date shown on `day` for `seed`.  Pure and reproducible."""
+    digest = _fate_digest(seed, day, nonce)
+    branch = int.from_bytes(digest[0:8],  "big") / float(1 << 64)   # [0.0, 1.0)
+    pick   = int.from_bytes(digest[8:16], "big")
+
+    if branch < PAST_PROBABILITY:
+        # "already dead" branch — a date in the past
+        past_end = min(day - timedelta(days=1), DEATH_DATE_END)
+        if past_end < DEATH_DATE_START:
+            return DEATH_DATE_START
+        span = (past_end - DEATH_DATE_START).days
+        return DEATH_DATE_START + timedelta(days=pick % (span + 1))
+
+    # Living branch — a date in the future
+    future_start = max(day + timedelta(days=1), DEATH_DATE_START)
+    if future_start > DEATH_DATE_END:
+        return DEATH_DATE_END
+    span = (DEATH_DATE_END - future_start).days
+    return future_start + timedelta(days=pick % (span + 1))
+
+
+def new_seed() -> str:
+    """A fresh random seed.  Copy this between devices to make them agree."""
+    return uuid.uuid4().hex
+
+
+def ensure_seed(cfg: dict) -> bool:
+    """Give `cfg` a seed if it lacks one.  True if one was created."""
+    if cfg.get("seed"):
+        return False
+    cfg["seed"] = new_seed()
+    log.info("Generated a new fate seed: %s", cfg["seed"])
+    return True
+
+
+def death_date_for(cfg: dict, day: date | None = None) -> date:
+    """Today's death date for this config.
+
+    The nonce is normally 0, so the fate follows purely from the seed and
+    the date.  "New fate" bumps it for that one day only, which is a local
+    override: another device on the same seed still shows nonce 0.
+    """
+    day = day or date.today()
+    nonce = 0
+    if cfg.get("fate_nonce_day") == day.isoformat():
+        nonce = cfg.get("fate_nonce", 0) or 0
+    return derive_death_date(cfg.get("seed") or "", day, nonce)
+
+
+def reroll_fate(cfg: dict, day: date | None = None) -> date:
+    """Advance the day's nonce and return the resulting death date."""
+    day = day or date.today()
+    today_str = day.isoformat()
+    if cfg.get("fate_nonce_day") == today_str:
+        cfg["fate_nonce"] = (cfg.get("fate_nonce", 0) or 0) + 1
     else:
-        # Living branch — pick a date in the future
-        future_start = max(today + timedelta(days=1), DEATH_DATE_START)
-        if future_start <= DEATH_DATE_END:
-            offset = random.randint(0, (DEATH_DATE_END - future_start).days)
-            death  = future_start + timedelta(days=offset)
-        else:
-            death = DEATH_DATE_END
-
-    cfg["death_date"]     = death.isoformat()
-    cfg["death_date_day"] = today_str
-    return death
+        cfg["fate_nonce_day"] = today_str
+        cfg["fate_nonce"] = 1
+    return death_date_for(cfg, day)
 
 
 def _seed_quotes_file() -> None:
@@ -691,7 +749,8 @@ class MementoMori(tk.Tk):
         self._pad_y = self._px(PAD_Y)
 
         self.cfg        = load_config()
-        self.death_date = get_or_generate_death_date(self.cfg)
+        ensure_seed(self.cfg)
+        self.death_date = death_date_for(self.cfg)
         save_config(self.cfg)
 
         self._pil_img_orig  = None    # original PIL image (kept for rescaling)
@@ -1351,8 +1410,7 @@ class MementoMori(tk.Tk):
             if today == self._current_day and not force:
                 return
             self._current_day = today
-            self.cfg["death_date_day"] = None
-            self.death_date = get_or_generate_death_date(self.cfg)
+            self.death_date = death_date_for(self.cfg, today)
             save_config(self.cfg)
             self._apply_quote(daily_quote(self._current_day))
             self._layout()
@@ -1397,9 +1455,12 @@ class MementoMori(tk.Tk):
             self.menu.grab_release()
 
     def _reroll_fate(self) -> None:
-        """Generate a fresh death date immediately."""
-        self.cfg["death_date_day"] = None
-        self.death_date = get_or_generate_death_date(self.cfg)
+        """Draw a different fate for today.
+
+        This is a local override: it advances today's nonce, so another
+        device sharing the seed still shows the unrerolled fate.
+        """
+        self.death_date = reroll_fate(self.cfg, self._current_day)
         save_config(self.cfg)
         log.info("New fate drawn: %s", self.death_date)
         self._tick_body()          # repaint now instead of up to a second later
@@ -2092,6 +2153,8 @@ usage: memento_mori.py [option]
   --install     register the app to launch at login
   --uninstall   remove the login registration
   --status      print paths, startup state and today's quote source
+  --seed [VAL]  print the fate seed, or set it to VAL. Devices holding the
+                same seed show the same fate, with nothing to sync.
   --check       validate quotes.json and config, then exit (no window)
   --no-native   skip the Windows resize frame, use the portable Tk path
   --verbose     log debug detail as well
@@ -2109,6 +2172,33 @@ def _print(msg: str = "") -> None:
             pass
 
 
+def cmd_seed(value: str | None) -> int:
+    """Print the fate seed, or set it.
+
+    Two devices showing the same fate is purely a matter of holding the
+    same seed, so this is the whole sync mechanism: read it here, set it
+    there.
+    """
+    cfg = load_config()
+    if value:
+        cfg["seed"] = value.strip()
+        cfg["fate_nonce"] = 0          # a reroll of the old seed means nothing now
+        cfg["fate_nonce_day"] = None
+        save_config(cfg, force=True)
+        _print(f"Seed set to: {cfg['seed']}")
+    elif ensure_seed(cfg):
+        save_config(cfg, force=True)
+        _print(f"Created a new seed: {cfg['seed']}")
+    else:
+        _print(cfg["seed"])
+
+    today = date.today()
+    _print(f"  today     {death_date_for(cfg, today)}")
+    _print(f"  tomorrow  {death_date_for(cfg, today + timedelta(days=1))}")
+    _print(f"  spec      v{FATE_SPEC_VERSION}")
+    return 0
+
+
 def cmd_status() -> int:
     """Report where everything lives and what the app would show today."""
     today = date.today()
@@ -2123,7 +2213,11 @@ def cmd_status() -> int:
     _print(f"  pillow      {'yes' if PIL_AVAILABLE else 'no'}")
     _print(f"  screeninfo  {'yes' if SCREENINFO_AVAILABLE else 'no'}")
     _print(f"  startup     {_startup_status()}")
-    _print(f"  death date  {cfg.get('death_date') or 'not yet drawn'}")
+    _print(f"  seed        {cfg.get('seed') or '(none yet — run --seed to create one)'}")
+    _print(f"  fate spec   v{FATE_SPEC_VERSION}")
+    if cfg.get("seed"):
+        _print(f"  death date  {death_date_for(cfg, today)}   "
+               f"(tomorrow: {death_date_for(cfg, today + timedelta(days=1))})")
     title, text, author, _ = daily_quote(today)
     _print(f"  quote {quote_key(today)}  {(title or text)[:56]}...  — {author}")
     return 0
@@ -2168,6 +2262,46 @@ def check_quotes(path: str) -> list:
     return problems
 
 
+FIXTURES_FILE = "fate_fixtures.json"
+
+
+def check_fate_fixtures() -> list:
+    """Verify the fate derivation still reproduces its pinned fixtures.
+
+    These are the contract any other implementation (a phone widget, say)
+    must satisfy to show the same fate as this one. A mismatch here means
+    the derivation changed and every device disagrees.
+    """
+    path = _resource_path(FIXTURES_FILE)
+    data = _read_json(path)
+    if data is None:
+        return [f"{path}: missing or unparseable"]
+    if not isinstance(data, dict) or "cases" not in data:
+        return [f"{path}: expected an object with a 'cases' list"]
+
+    version = data.get("spec_version")
+    if version != FATE_SPEC_VERSION:
+        return [f"fixtures are for spec version {version}, "
+                f"this build implements {FATE_SPEC_VERSION}"]
+
+    problems = []
+    for i, case in enumerate(data["cases"]):
+        try:
+            got = derive_death_date(case["seed"],
+                                    date.fromisoformat(case["day"]),
+                                    case.get("nonce", 0)).isoformat()
+        except Exception as e:
+            problems.append(f"case {i}: {e}")
+            continue
+        if got != case["death_date"]:
+            problems.append(
+                f"seed={case['seed'][:8]}… day={case['day']} "
+                f"nonce={case.get('nonce', 0)}: got {got}, expected {case['death_date']}")
+    if len(problems) > 6:
+        problems = problems[:6] + [f"... and {len(problems) - 6} more"]
+    return problems
+
+
 def cmd_check() -> int:
     """Headless integrity check — safe to run in CI, where there is no display."""
     failures = 0
@@ -2198,14 +2332,28 @@ def cmd_check() -> int:
     else:
         _print("ok    config valid")
 
-    # A death date can always be drawn, and lands inside the allowed window.
+    # Fate derivation: in range, deterministic, and still matching the
+    # fixtures every other implementation is written against.
     probe = _default_config()
-    drawn = get_or_generate_death_date(probe)
+    probe["seed"] = "self-check-probe"     # fixed: no log noise, no randomness
+    drawn = death_date_for(probe)
     if not (DEATH_DATE_START <= drawn <= DEATH_DATE_END):
-        _print(f"FAIL  drawn death date {drawn} is outside the configured range")
+        _print(f"FAIL  derived death date {drawn} is outside the configured range")
+        failures += 1
+    elif death_date_for(probe) != drawn:
+        _print("FAIL  fate derivation is not deterministic")
         failures += 1
     else:
-        _print(f"ok    death date generation ({drawn})")
+        _print(f"ok    fate derivation ({drawn})")
+
+    problems = check_fate_fixtures()
+    if problems:
+        failures += 1
+        _print("FAIL  fate fixtures:")
+        for prob in problems:
+            _print(f"        {prob}")
+    else:
+        _print("ok    fate fixtures reproduce exactly")
 
     # Atomic write actually works in the data directory.
     probe_path = os.path.join(_data_dir(), ".mm-writecheck")
@@ -2268,6 +2416,10 @@ def main(argv: list | None = None) -> int:
         return 0 if _install_startup() else 1
     if "--uninstall" in argv:
         return 0 if _uninstall_startup() else 1
+    if "--seed" in argv:
+        i = argv.index("--seed")
+        value = argv[i + 1] if i + 1 < len(argv) and not argv[i + 1].startswith("-") else None
+        return cmd_seed(value)
     if "--status" in argv:
         return cmd_status()
     if "--check" in argv:
