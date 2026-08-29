@@ -1,8 +1,6 @@
 plugins {
-    kotlin("jvm") version "2.2.0"
+    kotlin("jvm")
 }
-
-repositories { mavenCentral() }
 
 dependencies {
     implementation("org.json:json:20250517")
