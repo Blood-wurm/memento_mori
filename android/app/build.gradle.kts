@@ -63,6 +63,16 @@ android {
     buildFeatures {
         compose = true
     }
+
+    lint {
+        // assembleDebug compiles happily against a modern compileSdk and then
+        // crashes at runtime on older devices, which is exactly how the
+        // Java 9 Duration methods got in. Make NewApi a build failure.
+        abortOnError = true
+        warningsAsErrors = false
+        checkReleaseBuilds = true
+        error += listOf("NewApi", "InlinedApi")
+    }
 }
 
 androidComponents {

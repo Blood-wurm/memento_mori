@@ -27,6 +27,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 
 // The desktop palette, kept identical so the two feel like one thing.
 private val BG = Color(0xFF0A0A0A)
@@ -83,7 +84,14 @@ fun TodayScreen() {
 fun TodayContent(fate: LocalDate, now: LocalDateTime, quote: Quote) {
     val deathAt = remember(fate) { fate.atStartOfDay() }
     val past = now.isAfter(deathAt)
-    val d = Duration.between(now, deathAt).abs()
+
+    // Split the interval by hand rather than with Duration.toHoursPart() and
+    // friends. Those are Java 9 methods that need API 31 on Android: they
+    // compile happily against a modern compileSdk and then crash at runtime
+    // on anything older, and minSdk here is 26. The lint gate in
+    // build.gradle.kts now fails the build on that, but the arithmetic is
+    // clearer anyway and matches format_duration() in the desktop app.
+    val total = abs(Duration.between(now, deathAt).seconds)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -104,10 +112,10 @@ fun TodayContent(fate: LocalDate, now: LocalDateTime, quote: Quote) {
 
         Spacer(Modifier.height(18.dp))
         Countdown(
-            days = d.toDays(),
-            hours = d.toHoursPart().toLong(),
-            minutes = d.toMinutesPart().toLong(),
-            seconds = d.toSecondsPart().toLong(),
+            days = total / 86_400,
+            hours = (total % 86_400) / 3_600,
+            minutes = (total % 3_600) / 60,
+            seconds = total % 60,
         )
 
         Spacer(Modifier.height(14.dp))
