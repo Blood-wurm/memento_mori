@@ -5,15 +5,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -29,59 +30,84 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 
-// The desktop palette, kept identical so the two feel like one thing.
-private val BG = Color(0xFF0A0A0A)
-private val PRIMARY = Color(0xFFE3DAC9)   // bone
-private val ACCENT = Color(0xFF8B1A1A)    // muted red
-private val QUOTE = Color(0xFFB0A898)     // warm grey
-private val MUTED = Color(0xFFAD927B)     // dim taupe
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { TodayScreen() }
+        setContent { App() }
     }
 }
 
-/** Letter-spacing by hand, as the desktop does, so headings read the same. */
-private fun tracked(s: String): String = s.toCharArray().joinToString(" ")
+/**
+ * Two screens is not worth a navigation library, so this is a plain state
+ * toggle. `revision` is bumped whenever settings change, which is what makes
+ * the Today screen recompute its fate after a new seed is saved.
+ */
+@Composable
+fun App() {
+    val context = LocalContext.current
+    val settings = remember { Settings(context) }
+
+    var showSettings by remember { mutableStateOf(false) }
+    var revision by remember { mutableIntStateOf(0) }
+
+    if (showSettings) {
+        BackHandler { showSettings = false }
+        SettingsScreen(
+            seed = remember(revision) { settings.seed },
+            onSeedChange = { settings.seed = it; revision++ },
+            onReroll = { settings.reroll(LocalDate.now()); revision++ },
+            onBack = { showSettings = false },
+            today = LocalDate.now(),
+        )
+    } else {
+        TodayScreen(settings = settings, revision = revision) { showSettings = true }
+    }
+}
 
 /**
- * Stateful wrapper: owns the clock, the stored seed and the asset lookup.
+ * Stateful wrapper: owns the clock and the asset lookup.
  *
  * Rendering lives in [TodayContent] so it can be previewed in the IDE with
  * sample data, without a device or the real assets.
  */
 @Composable
-fun TodayScreen() {
+fun TodayScreen(settings: Settings, revision: Int, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
-    val settings = remember { Settings(context) }
 
     // The day is state: a session left open past midnight must roll over to
     // the new fate and quote rather than sit on yesterday's.
     var today by remember { mutableStateOf(LocalDate.now()) }
     var now by remember { mutableStateOf(LocalDateTime.now()) }
-    var fate by remember { mutableStateOf(settings.fateFor(today)) }
+
+    // Keyed on revision so saving a seed, or rerolling, redraws immediately.
+    val fate = remember(today, revision) { settings.fateFor(today) }
 
     LaunchedEffect(Unit) {
         while (true) {
             now = LocalDateTime.now()
             val current = now.toLocalDate()
-            if (!current.isEqual(today)) {
-                today = current
-                fate = settings.fateFor(current)
-            }
+            if (!current.isEqual(today)) today = current
             // Tick on the second, so the display never drifts from the clock.
             delay(1000L - (System.currentTimeMillis() % 1000L))
         }
     }
 
-    TodayContent(fate = fate, now = now, quote = remember(today) { Quotes.forDay(context, today) })
+    TodayContent(
+        fate = fate,
+        now = now,
+        quote = remember(today) { Quotes.forDay(context, today) },
+        onOpenSettings = onOpenSettings,
+    )
 }
 
 @Composable
-fun TodayContent(fate: LocalDate, now: LocalDateTime, quote: Quote) {
+fun TodayContent(
+    fate: LocalDate,
+    now: LocalDateTime,
+    quote: Quote,
+    onOpenSettings: () -> Unit = {},
+) {
     val deathAt = remember(fate) { fate.atStartOfDay() }
     val past = now.isAfter(deathAt)
 
@@ -183,11 +209,23 @@ fun TodayContent(fate: LocalDate, now: LocalDateTime, quote: Quote) {
         }
 
         Spacer(Modifier.height(26.dp))
+        // The footer is the way into settings: the design has no chrome to
+        // hang an icon on, and this element is always at the end of the
+        // scroll where a deliberate tap is easy and an accidental one is not.
         Text(
             text = tracked("MEMENTO MORI"),
             color = ACCENT,
             fontFamily = FontFamily.Serif,
             fontSize = 11.sp,
+            modifier = Modifier.clickable(onClick = onOpenSettings),
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "tap for settings",
+            color = MUTED.copy(alpha = 0.5f),
+            fontFamily = FontFamily.Serif,
+            fontStyle = FontStyle.Italic,
+            fontSize = 10.sp,
         )
     }
 }
